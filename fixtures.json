@@ -1,0 +1,12 @@
+{
+  "notice": {
+    "id": "MQ-OPS-01",
+    "available": "2099-04-06T16:05:00Z",
+    "text": "The facility remained open. For two days, one of four loading bays was closed for repairs."
+  },
+  "cases": [
+    {"id":"supported","label":"With evidence","claim":"One loading bay was temporarily closed.","source":"MQ-OPS-01","quote":"For two days, one of four loading bays was closed for repairs.","cutoff":"2099-04-06T16:10:00Z","human":"Supported by the notice","reason":"The notice identifies the affected bay, the repair and its duration.","expected":[]},
+    {"id":"missing","label":"Missing citation","claim":"One loading bay was temporarily closed.","source":"","quote":"","cutoff":"2099-04-06T16:10:00Z","human":"Citation missing","reason":"The statement matches the notice, but the response supplies no evidence a reviewer can follow.","expected":["MISSING_SOURCE","MISSING_QUOTE"]},
+    {"id":"unsupported","label":"Wrong conclusion","claim":"The company may permanently cease operating.","source":"MQ-OPS-01","quote":"The facility remained open.","cutoff":"2099-04-06T16:10:00Z","human":"Unsupported conclusion","reason":"A two-day repair in one bay does not establish a threat to the company’s survival.","expected":[]}
+  ]
+}
