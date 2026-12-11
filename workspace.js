@@ -451,6 +451,7 @@ function run() {
   if (current && (!found.length || s === "cash") && followUp(s)) found = [current];
   if (found.length !== 1) {
     revision++;
+    ans.removeAttribute("aria-busy");
     if (location.hash !== "#today") history.replaceState(null, "", "#today");
     let opts = found.length ? found : ix.suggest(s);
     const title =
@@ -607,6 +608,19 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
           ? "list"
           : "ask";
   const root = panel(page);
+  const t = (symbol || "DAR").toUpperCase();
+  // Do not show the last issuer under a new report URL, even for one frame.
+  if (page === "ask" && t !== current) {
+    current = "";
+    populate(question || (ix?.known(t) ? t : ""));
+    for (const button of document.querySelectorAll(".examples button")) {
+      button.setAttribute("aria-pressed", button.dataset.t === t);
+    }
+    root.innerHTML = '<p class="loading" role="status">Opening the filing archive…</p>';
+  } else if (page !== "ask") {
+    root.replaceChildren();
+  }
+  root.setAttribute("aria-busy", "true");
   if (!keepScroll) window.scrollTo(0, 0);
   document.title =
     {
@@ -644,7 +658,6 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
       if (active()) drawList();
       return;
     }
-    const t = (symbol || "DAR").toUpperCase();
     if (!ix.known(t)) {
       populate(t.slice(0, 190));
       current = "";
@@ -670,6 +683,7 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
       '<p class="loading">This part of the archive could not load. <button class="outline" id="retry">Retry</button></p>';
   } finally {
     clearTimeout(loading);
+    if (active()) root.removeAttribute("aria-busy");
   }
 }
 window.addEventListener("popstate", () => route());
