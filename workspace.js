@@ -1,231 +1,713 @@
-// These views use only the records delivered to the public site.
-const names = new Map(Object.entries({
-  DAR:'Darling Ingredients', TFIN:'Triumph Financial', AAL:'American Airlines', NVDA:'NVIDIA', NKE:'Nike'
-}));
-for (const item of companyNews) names.set(item.ticker, item.company);
-const lookupBox = document.getElementById('lookup-result');
-const symbolBox = document.getElementById('symbol');
-const dateFormat = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'});
-const dayTitle = day => dateFormat.format(new Date(day + 'T12:00:00Z'));
-const pct = number => number.toFixed(2) + '%';
-const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const stockLink = ticker => '#today/' + encodeURIComponent(ticker);
-const paperActions = {
-  purchased:'Rubble made a paper purchase.', passed:'Rubble reviewed the stock and passed.',
-  missed:'Rubble missed the decision deadline.', selected:'Rubble selected the stock. A purchase has yet to appear in the public record.',
-  alreadyHeld:'Rubble already held the stock and skipped a second purchase.'
+import { loadJSON, related, showRecord, showRole } from "./reports.js";
+import { index, analyze, intent, followUp, questions, date, money, title } from "./engine.js";
+import { studies } from "./research.js";
+const $ = (s) => document.getElementById(s);
+const esc = (t) =>
+  String(t ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+const paths = {
+  save: "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z",
+  link: "M9 5H5v14h14v-4M13 4h7v7M20 4l-9 9",
+  clock: "M12 7v5l3 2M3 12a9 9 0 1 0 0-.01",
+  next: "M6 9l6 6 6-6",
+  print: "M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z",
 };
-const recordsFor = ticker => paperExamples.filter(row => row.ticker === ticker);
-const newsFor = ticker => companyNews.filter(item => item.ticker === ticker).sort((a,b) => b.day.localeCompare(a.day));
-function articleLink(item) {
-  const url = new URL(item.source);
-  return url.protocol === 'https:' ? '<a href="' + esc(url.href) + '" target="_blank" rel="noopener">Read the company announcement ↗</a>' : '';
+const icon = (k) =>
+  '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[k] + '"/></svg>';
+const ext = (url, txt) =>
+  '<a class="out" href="' +
+  esc(url) +
+  '" target="_blank" rel="noopener noreferrer">' +
+  esc(txt) +
+  icon("link") +
+  "</a>";
+const q = $("q"),
+  box = $("matches"),
+  msg = $("msg"),
+  ans = $("answer");
+let db,
+  ix,
+  current = "",
+  saved = [],
+  selected = -1,
+  choices = [],
+  local = true;
+const pretty = (t) =>
+  studies[t]?.name ??
+  {
+    MSFT: "Microsoft",
+    AMD: "Advanced Micro Devices",
+    TSM: "Taiwan Semiconductor",
+    F: "Ford Motor",
+    GOOG: "Alphabet",
+    GOOGL: "Alphabet",
+    MS: "Morgan Stanley",
+    META: "Meta Platforms",
+    JPM: "JPMorgan Chase",
+    AMZN: "Amazon",
+    PLTR: "Palantir",
+    SPY: "SPDR S&P 500 ETF Trust",
+    QQQ: "Invesco QQQ Trust",
+  }[t] ??
+  db[t][0];
+const archive = (cik) => "https://www.sec.gov/edgar/browse/?CIK=" + cik;
+function doc(t) {
+  let [, id, f] = db[t];
+  if (!f) return archive(id);
+  return (
+    studies[t]?.link ||
+    "https://www.sec.gov/Archives/edgar/data/" +
+      id +
+      "/" +
+      f[3].replaceAll("-", "") +
+      "/" +
+      (f[6] || f[3] + "-index.htm")
+  );
 }
-function eventCard(item, includeRecord) {
-  const record = includeRecord && recordsFor(item.ticker)[0];
-  let status = '', link = '';
-  if (includeRecord) {
-    status = record
-      ? 'Example decision · ' + dayTitle(record.reviewed) + '. ' + decisionSummary(record)
-      : '';
-    if (record) link = '<a href="' + stockLink(item.ticker) + '">See the stock record →</a>';
+function fit() {
+  q.style.height = "auto";
+  q.style.height = Math.min(130, q.scrollHeight) + "px";
+  $("clear").hidden = !q.value;
+}
+function populate(t) {
+  q.value = t;
+  fit();
+  closeMatches();
+}
+function closeMatches() {
+  choices = [];
+  selected = -1;
+  box.hidden = true;
+  box.innerHTML = "";
+  q.removeAttribute("aria-activedescendant");
+}
+function choose() {
+  if (!db) return;
+  closeMatches();
+  let v = q.value.trim();
+  if (!v) return;
+  choices = ix.suggest(v);
+  if (!choices.length) return;
+  box.innerHTML = choices
+    .map(
+      (t, i) =>
+        '<button id="option' +
+        i +
+        '" role="option" type="button" tabindex="-1" aria-selected="false" data-choice="' +
+        t +
+        '"><span class="label">' +
+        t +
+        "</span>" +
+        esc(pretty(t)) +
+        "</button>",
+    )
+    .join("");
+  box.hidden = false;
+}
+function savedButton(t) {
+  return (
+    '<button class="iconBtn" data-save="' +
+    t +
+    '" aria-label="' +
+    (saved.includes(t) ? "Remove from review list" : "Save to review list") +
+    '" aria-pressed="' +
+    saved.includes(t) +
+    '">' +
+    icon("save") +
+    "<span>" +
+    (saved.includes(t) ? "Saved" : "Save") +
+    "</span></button>"
+  );
+}
+function switchSaved(t) {
+  saved = saved.includes(t) ? saved.filter((v) => v !== t) : [t, ...saved];
+  try {
+    localStorage.setItem("rubble.review.v1", JSON.stringify(saved));
+  } catch {
+    local = false;
   }
-  return '<article class="market-item"><div class="meta">' + esc(item.ticker) + ' · ' + dayTitle(item.day) +
-    '</div><h3>' + esc(item.headline) + '</h3><p>' + esc(item.detail) + '</p>' +
-    (status ? '<p class="news-status">' + status + '</p>' : '') +
-    '<div class="item-links">' + articleLink(item) + link + '</div></article>';
+  $("count").textContent = saved.length;
+  let btn = ans.querySelector("[data-save]");
+  if (current === t && btn) btn.outerHTML = savedButton(t);
+  if (!$("list").hidden) drawList();
+  if (!local) msg.textContent = "The review list will last for this session only.";
 }
-function decisionSummary(row) {
-  if (row.state === 'purchased') return 'Paper purchase on ' + dayTitle(row.entry) + '.';
-  return paperActions[row.state];
-}
-function decisionReport(row) {
-  const headings = {
-    purchased: 'Rubble made a simulated purchase.',
-    passed: 'Rubble reviewed the stock and passed.',
-    selected: 'Rubble selected the stock for a simulated purchase.',
-    alreadyHeld: 'Rubble kept its existing paper position.',
-    missed: 'Rubble missed the decision deadline.'
+function drawList() {
+  $("list").innerHTML =
+    '<div class="listhead"><div><h1>Review list</h1><p>Compare the questions to take into your next meeting. ' +
+    (local ? "Saved on this device." : "Saved for this session.") +
+    '</p></div><button class="outline" id="more">Find a company</button></div>' +
+    (saved.length
+      ? saved
+          .map((t) => {
+            let f = db[t][2],
+              r = f ? analyze(t, f) : null;
+            return (
+              '<div class="listrow"><button class="view" data-t="' +
+              t +
+              '"><span class="label">' +
+              t +
+              "</span><span>" +
+              esc(pretty(t)) +
+              "</span><small>" +
+              (f ? date(f[1]) : "SEC directory") +
+              "</small></button><div><h3>" +
+              esc(r?.title || "Review the underlying security.") +
+              "</h3><p>" +
+              esc(r?.watch || "Open the issuer record to see which reports are available.") +
+              '</p></div><button class="remove" data-save="' +
+              t +
+              '" aria-label="Remove ' +
+              t +
+              ' from review list">Remove</button></div>'
+            );
+          })
+          .join("")
+      : '<div class="empty"><h2>Keep the companies you want to revisit.</h2><p>Use Save on a report to collect it here, along with the question to check next.</p><button data-t="DAR" class="primary">Explore Darling Ingredients</button></div>');
+  $("more").onclick = () => {
+    go("#today", { focus: true });
   };
-  let timing = 'Decision recorded ' + dayTitle(row.reviewed);
-  if (row.state === 'purchased') timing += ' · Paper purchase on ' + dayTitle(row.entry);
-  if (row.state === 'missed') timing = 'Missed deadline recorded ' + dayTitle(row.reviewed);
-  let html = '<h3 class="decision-title">' + (headings[row.state] || 'Rubble recorded an update.') + '</h3><p class="meta">' + timing + '</p>';
-  if (row.state === 'selected') html += '<p>The public record has no purchase date yet.</p>';
-  if (row.state !== 'purchased') return html;
-  if (!row.mark || !Number.isFinite(row.stock) || !Number.isFinite(row.spy)) {
-    return html + '<p>A return comparison is not yet available for this purchase.</p>';
-  }
-  const gap = row.stock - row.spy;
-  const signed = value => (value > 0 ? '+' : '') + pct(value);
-  const difference = Math.abs(gap).toFixed(2);
-  const comparison = difference === '0.00' ? 'Even with the S&amp;P 500 to two decimal places.'
-    : difference + ' percentage points ' + (gap > 0 ? 'ahead of' : 'behind') + ' the S&amp;P 500.';
-  return html + '<div class="decision-result"><p class="meta">Since paper purchase · through ' + dayTitle(row.mark) + '</p>' +
-    '<dl><div><dt>' + esc(row.ticker) + ' paper return</dt><dd>' + signed(row.stock) + '</dd></div>' +
-    '<div><dt>S&amp;P 500 (SPY)</dt><dd>' + signed(row.spy) + '</dd></div></dl><p>' + comparison + '</p></div>';
 }
-function relatedDecisionReports(directory, query) {
-  const examples = paperExamples.filter(row => row.ticker !== query);
-  const links = examples.map(row => {
-    const name = displayName(row.ticker, directory[row.ticker]);
-    const label = name === row.ticker ? name : name + ' (' + row.ticker + ')';
-    const outcome = row.state === 'purchased' ? 'Paper purchase' : 'Passed';
-    return '<p><a href="' + stockLink(row.ticker) + '">' + esc(label) + ' →</a> · ' + outcome + '</p>';
+function showChart(v, f) {
+  if (v.figures) {
+    const max = Math.max(...v.figures.map((k) => k[1]));
+    return (
+      '<aside class="chart"><div class="charthead"><h3>Funding snapshot</h3><small>$ millions</small></div><div class="legend">As of ' +
+      date(f[0]) +
+      "</div>" +
+      v.figures
+        .map(
+          ([name, amt]) =>
+            '<div class="plot"><div>' +
+            esc(name) +
+            '</div><div class="barrow"><div class="track"><div class="fill c1" style="width:' +
+            (amt * 100) / max +
+            '%"></div></div><span>$' +
+            amt.toLocaleString("en-US") +
+            "</span></div></div>",
+        )
+        .join("") +
+      '<p class="figNote">' +
+      (v.detail ||
+        "These balances have different uses and due dates. They are not a calculation of cash available to shareholders.") +
+      "</p></aside>"
+    );
+  }
+  if (!v.bars?.length)
+    return '<aside class="chart"><div class="eyebrow">Comparison limit</div><h3>One period available</h3><p>This extract lacks a matching prior figure. Review the original report before drawing a trend.</p></aside>';
+  const max = Math.max(1, ...v.bars.flat().map(Math.abs));
+  const fmt = (n) =>
+    v.unit.startsWith("$")
+      ? "$" + (n >= 100 ? n.toFixed(1) : n.toLocaleString("en-US", { maximumFractionDigits: 2 }))
+      : money(n, v.unit);
+  return (
+    '<aside class="chart"><div class="charthead"><h3>' +
+    esc(v.chart) +
+    "</h3><small>" +
+    esc(v.unit) +
+    "</small></div>" +
+    '<div class="legend"><span><i></i>Year earlier</span><span><i></i>' +
+    (f[2] === "10-Q" || f[2].startsWith("8-K") ? "Quarter" : "Year") +
+    " ended " +
+    date(f[0]) +
+    "</span></div>" +
+    v.bars
+      .map(
+        (p, i) =>
+          '<div class="plot"><div>' +
+          esc(v.labels[i]) +
+          "</div>" +
+          p
+            .map(
+              (n, j) =>
+                '<div class="barrow"><div class="track"><div class="fill c' +
+                j +
+                '" style="width:' +
+                (Math.abs(n) * 100) / max +
+                '%"></div></div><span>' +
+                esc(fmt(n)) +
+                "</span></div>",
+            )
+            .join("") +
+          "</div>",
+      )
+      .join("") +
+    (v.bars.flat().some((n) => n < 0)
+      ? "<small>Bar length shows magnitude. A minus sign indicates a negative value.</small>"
+      : "") +
+    (v.math
+      ? '<details class="math"><summary>How Rubble calculated this ' +
+        icon("next") +
+        "</summary><p>" +
+        esc(v.math) +
+        "</p></details>"
+      : "") +
+    "</aside>"
+  );
+}
+function showRows(t, f, v) {
+  const u = f[4],
+    rows = Object.keys(title).filter((k) => f[5][k]);
+  return (
+    '<section class="sources"><h2>Check the filing</h2><p>' +
+    esc(f[2]) +
+    " · " +
+    (f[2] === "10-Q" || f[2].startsWith("8-K") ? "Quarter" : "Year") +
+    " ended " +
+    date(f[0]) +
+    " · " +
+    u +
+    "</p>" +
+    '<table><thead><tr><th scope="col">Reported figure</th><th scope="col">Year earlier</th><th scope="col">This period</th></tr></thead><tbody>' +
+    rows
+      .map(
+        (k) =>
+          '<tr><th scope="row">' +
+          title[k] +
+          "</th><td>" +
+          esc(money(f[5][k][1], u)) +
+          "</td><td>" +
+          esc(money(f[5][k][0], u)) +
+          "</td></tr>",
+      )
+      .join("") +
+    "</tbody></table>" +
+    '<div class="sourceLinks">' +
+    ext(doc(t), v.section || studies[t]?.section || "Original filing") +
+    ext(archive(db[t][1]), "Check for newer filings") +
+    "</div></section>"
+  );
+}
+function unresolved(t, id) {
+  const spy = t === "SPY",
+    isFund = /ETF|FUND|TRUST/i.test(db[t][0]);
+  return (
+    '<section class="openNote"><h2>' +
+    (spy
+      ? "SPY is Rubble’s market benchmark."
+      : isFund
+        ? "Start with the security’s structure."
+        : "The SEC record is the next place to check.") +
+    "</h2><p>" +
+    (spy
+      ? "SPY tracks the S&P 500 before expenses. To test a recovery, compare the same starting dollars on the same dates, including distributions and trading costs. A gain can still fall short of the index."
+      : isFund
+        ? "A pool of holdings may have very different risks from an operating company. Check its holdings, fees and concentration. This entry has no comparable set of company figures."
+        : "Rubble matched the symbol to an issuer but could not extract a comparable set of accounts. Open the latest report and check the filing date, security class, debt due and available cash.") +
+    '</p><div class="sourceLinks">' +
+    ext(archive(id), "Open SEC record") +
+    (spy
+      ? ext(
+          "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy",
+          "Fund objective",
+        )
+      : "") +
+    "</div></section>"
+  );
+}
+function showReport(t, mode, question) {
+  if (!ix.known(t)) return;
+  current = t;
+  const [, id, f] = db[t],
+    study = studies[t],
+    v = f ? analyze(t, f, mode) : null;
+  populate(
+    question ||
+      (mode === "story" ? study?.q || "What changed at " + t + "?" : t + " · " + questions[mode]),
+  );
+  const label = f
+    ? (f[2].startsWith("8-K") ? "Released " : "Filed ") + date(f[1])
+    : "Issuer directory";
+  const shortTab = {
+    story: "Overview",
+    risk: "Survival",
+    cash: "Cash",
+    profit: "Profit",
+    sales: "Sales",
+  };
+  const tabs = f
+    ? '<div class="tabs" role="group" aria-label="Follow-up questions">' +
+      Object.entries(questions)
+        .map(
+          ([k, txt]) =>
+            '<button data-topic="' +
+            k +
+            '" aria-pressed="' +
+            (mode === k) +
+            '" aria-label="' +
+            txt +
+            '"><span class="wide">' +
+            txt +
+            '</span><span class="narrow">' +
+            shortTab[k] +
+            "</span></button>",
+        )
+        .join("") +
+      "</div>"
+    : "";
+  const lead =
+    '<div class="firm"><div class="co"><div class="nameline"><span class="label">' +
+    t +
+    "</span><h2>" +
+    esc(pretty(t)) +
+    '</h2></div><div class="tagline">' +
+    esc(label) +
+    " · " +
+    (v?.link ? "Research note" : f ? "Archived figures" : "SEC record") +
+    '</div></div><div class="actions">' +
+    savedButton(t) +
+    '<button class="iconBtn print" id="print" aria-label="Print report">' +
+    icon("print") +
+    "</button></div></div>";
+  let warn = "";
+  if (
+    /\b(price|fell|falling|is down|down today|drop\w*|today|stock down|crash\w*|right now|news|market|tank\w*|stock fall|selloff|sell.off|plung\w*|latest|down today|recent|stock move|going down|up today)\b/i.test(
+      question,
+    )
+  )
+    warn =
+      "This archive cannot verify a live price move or its cause. The figures below come from the dated report.";
+  if (
+    /\b(buy(?:ing)?|sell(?:ing)?|worth|recover\w*|rebound\w*|trade|invest\w*|target|beat|forecast|hold|opinion)\b/i.test(
+      question,
+    ) &&
+    question !== study?.q
+  )
+    warn = "This review covers the business. It does not forecast returns or recommend a trade.";
+  if (
+    !v?.figures &&
+    /\b(cash on hand|cash balance|how much cash|cash reserves|available cash)\b/i.test(question)
+  )
+    warn =
+      "The extract does not give the available cash balance. Operating cash is a flow over time.";
+  if (
+    /\b(dividends?|stock split|outlook|employees|valuation|cheap|insider\w*|ceo|management|capitalization|p\/e|eps|lawsuits?|options|short interest)\b/i.test(
+      question,
+    ) &&
+    !(t === "DAR" && /dividend/i.test(question))
+  )
+    warn = "This question goes beyond the available figures. Here is the related filing context.";
+  if (/\b(dilut\w*|issuing shares|share count|ownership|new shares)\b/i.test(question))
+    warn =
+      "The extract cannot verify new share issuance. Check the stockholders’ equity statement and any later financing terms.";
+  if (f && f[1] < "2025-12-01") warn += " This filing is over a year old as of December 2026.";
+  if (!f && warn)
+    warn =
+      "This entry links to the issuer’s filings. The archive cannot assess a recent price change or make a trading recommendation.";
+  const update = v?.next
+    ? '<details class="update"><summary>' +
+      icon("clock") +
+      "<span>What did the next filing show?</span><small>" +
+      v.next.date +
+      "</small>" +
+      icon("next") +
+      "</summary><div><h3>" +
+      esc(v.next.title) +
+      "</h3><p>" +
+      esc(v.next.body) +
+      "</p>" +
+      ext(v.next.url, v.next.label) +
+      "</div></details>"
+    : "";
+  const body = f
+    ? '<div class="grid"><section class="insight"><div class="eyebrow">' +
+      (v.link ? "Rubble’s reading" : "What the numbers say") +
+      "</div><h1>" +
+      esc(v.title) +
+      "</h1><p>" +
+      esc(v.body) +
+      "</p></section>" +
+      showChart(v, f) +
+      '<section class="notes"><div><h3>How to read it</h3><p>' +
+      esc(v.issue) +
+      '</p></div><div class="watch"><h3>What to check next</h3><p>' +
+      esc(v.watch) +
+      "</p></div></section></div>" +
+      update +
+      showRows(t, f, v)
+    : unresolved(t, id);
+  ans.innerHTML =
+    lead +
+    tabs +
+    (warn ? '<p class="warn" role="note">' + esc(warn.trim()) + "</p>" : "") +
+    body +
+    related(t);
+  document
+    .querySelectorAll(".examples button")
+    .forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t));
+  $("print").onclick = () => window.print();
+  document.title = t + " · Ask Rubble · Michael Fazio";
+}
+function run() {
+  const s = q.value.trim();
+  if (!s) {
+    q.focus();
+    return;
+  }
+  closeMatches();
+  let found = ix.candidates(s);
+  if (current && (!found.length || s === "cash") && followUp(s)) found = [current];
+  if (found.length !== 1) {
+    revision++;
+    if (location.hash !== "#today") history.replaceState(null, "", "#today");
+    let opts = found.length ? found : ix.suggest(s);
+    const title =
+      found.length > 1 ? "Which company do you mean?" : "Enter a ticker or choose a company.";
+    msg.innerHTML =
+      '<div class="warn">' +
+      title +
+      " " +
+      (opts.length ? "" : "Check the spelling or try one of the examples above.") +
+      '<div class="choices">' +
+      opts
+        .slice(0, 6)
+        .map((t) => '<button data-t="' + t + '">' + t + " · " + esc(pretty(t)) + "</button>")
+        .join("") +
+      "</div></div>";
+    ans.innerHTML = "";
+    current = "";
+    document.title = "Ask Rubble · Company research";
+    document
+      .querySelectorAll(".examples button")
+      .forEach((b) => b.setAttribute("aria-pressed", "false"));
+    return;
+  }
+  const t = found[0];
+  let mode = intent(s);
+  if (s === studies[t]?.q || s.toUpperCase() === t) mode = "story";
+  render(t, mode, s);
+  q.blur();
+}
+q.addEventListener("input", () => {
+  fit();
+  choose();
+});
+q.onkeydown = (e) => {
+  if (e.key === "Escape") {
+    closeMatches();
+    return;
+  }
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!db) return;
+    if (selected >= 0) {
+      box.children[selected].click();
+    } else run();
+    return;
+  }
+  if (choices.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+    e.preventDefault();
+    selected =
+      e.key === "ArrowDown"
+        ? (selected + 1) % choices.length
+        : selected <= 0
+          ? choices.length - 1
+          : selected - 1;
+    [...box.children].forEach((el, i) => el.setAttribute("aria-selected", i === selected));
+    q.setAttribute("aria-activedescendant", "option" + selected);
+  }
+};
+$("ask").onsubmit = (e) => {
+  e.preventDefault();
+  if (db) run();
+};
+$("clear").onclick = () => {
+  populate("");
+  q.focus();
+};
+// A shared URL encodes a symbol and a topic, never the visitor's free text.
+let directoryPromise,
+  revision = 0;
+const parts = new Map();
+function directory() {
+  if (!directoryPromise)
+    directoryPromise = loadJSON("reports/directory.json")
+      .then((names) => {
+        db = Object.fromEntries(Object.entries(names).map(([t, name]) => [t, [name]]));
+        ix = index(db);
+        try {
+          const list = JSON.parse(localStorage.getItem("rubble.review.v1") || "[]");
+          saved = [...new Set(list.filter((t) => typeof t === "string" && ix.known(t)))];
+        } catch {
+          local = false;
+        }
+        $("count").textContent = saved.length;
+        $("examples").innerHTML = Object.entries(studies)
+          .map(
+            ([t, r]) =>
+              '<button data-t="' +
+              t +
+              '"><span>' +
+              t +
+              '</span> <span class="desc">' +
+              esc(r.short) +
+              "</span></button>",
+          )
+          .join("");
+        $("submit").disabled = false;
+      })
+      .catch((err) => {
+        directoryPromise = null;
+        throw err;
+      });
+  return directoryPromise;
+}
+function fetchPart(t) {
+  const letter = t[0];
+  if (!parts.has(letter)) {
+    const pending = loadJSON("reports/" + letter + ".json")
+      .then((data) => {
+        for (const [symbol, row] of Object.entries(data)) {
+          if (ix.known(symbol)) db[symbol] = [db[symbol][0], ...row];
+        }
+      })
+      .catch((err) => {
+        parts.delete(letter);
+        throw err;
+      });
+    parts.set(letter, pending);
+  }
+  return parts.get(letter).then(() => {
+    if (db[t].length !== 3) throw Error("Incomplete symbol record");
   });
-  return '<div class="case-line"><h3>Explore the three example decisions</h3>' + links.join('') + '</div>';
 }
-function showSearch(raw) {
-  const query = raw.trim().replace(/^\$/, '').trim();
-  if (!query) { symbolBox.focus(); return; }
-  const known = [...names].find(([t,n]) => t === query.toUpperCase() || n.toLowerCase() === query.toLowerCase());
-  const hash = stockLink(known ? known[0] : query.toUpperCase());
-  if (location.hash === hash) renderLookup(hash.slice(7)); else location.hash = hash;
-}
-document.getElementById('lookup').addEventListener('submit', e => { e.preventDefault(); showSearch(symbolBox.value); });
-let lookupVersion = 0;
-async function renderLookup(arg) {
-  const request = ++lookupVersion;
-  if (!arg) { lookupBox.hidden = true; symbolBox.value=''; return; }
-  let query;
-  try { query=decodeURIComponent(arg).trim().replace(/^\$/, '').toUpperCase().slice(0,80); } catch { query=''; }
-  symbolBox.value=query;
-  lookupBox.hidden=false;
-  lookupBox.innerHTML='<p role="status">Opening the stock report…</p>';
-  lookupBox.scrollIntoView({block:'start'});
-  let directory={}, filing, directoryFailed=false;
-  try { directory=await readReportFile('directory'); } catch { directoryFailed=true; }
-  if (request!==lookupVersion) return;
-  const direct = Object.hasOwn(directory,query);
-  const matching = direct || !query ? [] : Object.entries(directory).filter(([t,n])=>n.toUpperCase().includes(query) || t.startsWith(query));
-  const exactName = matching.find(([,n])=>n.toUpperCase()===query);
-  const resolved = exactName || (matching.length===1?matching[0]:null);
-  if (resolved && !names.has(query) && !recordsFor(query).length) { location.replace(stockLink(resolved[0])); return; }
-  const listed=Object.hasOwn(directory,query);
-  if (listed && /^[A-Z0-9]/.test(query)) {
-    try { filing=(await readReportFile(query[0]))[query]; } catch { directoryFailed=true; }
+function panel(name) {
+  const visible = { ask: ans, list: $("list"), record: $("recordPage"), build: $("rolePage") };
+  for (const [key, el] of Object.entries(visible)) {
+    el.hidden = key !== name;
+    $(key + "Tab").setAttribute("aria-pressed", key === name);
   }
-  if (request!==lookupVersion) return;
-  const records=recordsFor(query), items=newsFor(query);
-  const known=listed || records.length || items.length;
-  const name=displayName(query,directory[query]);
-  let content='<div class="report-brand"><svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#rubble-mark"></use></svg>' +
-    '<span>RUBBLE<span class="brand-dot">.</span></span><span class="report-kind">Stock report</span></div>' +
-    '<h2 tabindex="-1">'+esc(known && name!==query?name+' ('+query+')':query || 'Find a company')+'</h2>';
-  if(known) {
-    if(records.length) {
-      content += decisionReport(records[0]);
-    } else {
-      content += '<p class="meta">This demo shows three example decisions. Other stock reports cover company filings and news.</p>';
+  $("searchArea").hidden = name !== "ask";
+  msg.textContent = "";
+  closeMatches();
+  return visible[name];
+}
+function go(hash, options = {}) {
+  if (location.hash !== hash) history.pushState(null, "", hash);
+  return route(options);
+}
+function render(t, mode = "story", question = "", keepScroll = false) {
+  return go("#today/" + encodeURIComponent(t) + (mode === "story" ? "" : "/" + mode), {
+    question,
+    keepScroll,
+  });
+}
+async function route({ question = "", keepScroll = false, focus = false } = {}) {
+  const ticket = ++revision;
+  const active = () => ticket === revision;
+  const [key, symbol, topic] = location.hash.slice(1).split("/");
+  const page =
+    key === "history" || key === "record"
+      ? "record"
+      : ["build", "lab", "cases"].includes(key)
+        ? "build"
+        : key === "list"
+          ? "list"
+          : "ask";
+  const root = panel(page);
+  if (!keepScroll) window.scrollTo(0, 0);
+  document.title =
+    {
+      record: "Track record",
+      build: "Michael Fazio · My role",
+      list: "Review list",
+      ask: "Stock research by Michael Fazio",
+    }[page] + " · Rubble";
+  const loading = setTimeout(() => {
+    if (active()) root.innerHTML = '<p class="loading">Opening the archive…</p>';
+  }, 250);
+  try {
+    if (page === "record") {
+      const mode =
+        key === "history" || symbol === "history"
+          ? "history"
+          : symbol === "replays"
+            ? "replays"
+            : "paper";
+      await showRecord(root, mode, active);
+      return;
     }
-    if(filing) content+='<section class="filing-context"><h3>Company filing</h3>'+filingStory(filing[0],filing[1])+'</section>';
-    if(items.length) content+='<h3 class="sectiontitle">Company news</h3>'+items.slice(0,2).map(item=>eventCard(item,false)).join('');
-  } else if(matching.length) {
-    content+='<p>Choose a company.</p>'+matching.slice(0,8).map(([t,n])=>'<p><a href="'+stockLink(t)+'">'+esc(displayName(t,n))+' ('+esc(t)+') →</a></p>').join('');
-  } else if(!directoryFailed) {
-    content+='<p>No matching company in this edition. Try a U.S. stock symbol or company name.</p>';
+    if (page === "build") {
+      await showRole(
+        root,
+        key === "lab" ? symbol || "unsupported" : key === "cases" ? "unsupported" : "",
+        active,
+      );
+      return;
+    }
+    await directory();
+    if (!active()) return;
+    if (page === "list") {
+      await Promise.all(saved.map(fetchPart));
+      if (active()) drawList();
+      return;
+    }
+    const t = (symbol || "DAR").toUpperCase();
+    if (!ix.known(t)) {
+      populate(t.slice(0, 190));
+      current = "";
+      ans.innerHTML = "";
+      msg.textContent = "Check the symbol or choose an example below the search field.";
+      return;
+    }
+    await fetchPart(t);
+    if (!active()) return;
+    const mode = Object.hasOwn(questions, topic) ? topic : "story";
+    showReport(t, mode, question);
+    if (focus) {
+      q.focus();
+      q.select();
+    }
+    if (keepScroll)
+      ans.querySelector('.tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
+    document.fonts.ready.then(fit);
+  } catch (e) {
+    if (!active()) return;
+    console.error(e);
+    root.innerHTML =
+      '<p class="loading">This part of the archive could not load. <button class="outline" id="retry">Retry</button></p>';
+  } finally {
+    clearTimeout(loading);
   }
-  if(directoryFailed) content+='<p>The filing data could not load. <button type="button" class="subtle" id="retry-report">Try again</button></p>';
-
-  if ((known || (!matching.length && !directoryFailed)) && !records.length) {
-    content += relatedDecisionReports(directory, query);
+}
+window.addEventListener("popstate", () => route());
+window.addEventListener("resize", () => {
+  if (!$("searchArea").hidden) fit();
+});
+$("askTab").onclick = () => go(current ? "#today/" + current : "#today", { focus: true });
+$("listTab").onclick = () => go("#list");
+$("recordTab").onclick = () => go("#history");
+$("buildTab").onclick = () => go("#build");
+$("home").onclick = () => go("#today");
+$("method").onclick = $("coverage").onclick = () => $("info").showModal();
+$("close").onclick = () => $("info").close();
+document.addEventListener("click", (e) => {
+  const link = e.target.closest('a[href^="#"]');
+  if (link && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    go(link.getAttribute("href"));
+    return;
   }
-  lookupBox.innerHTML=content;
-  lookupBox.querySelector('#retry-report')?.addEventListener('click',()=>renderLookup(arg));
-  lookupBox.querySelector('h2').focus({preventScroll:true});
-}
-function replayGraph(points) {
-  const values = points.flatMap(p => [p.stock, p.spy]);
-  const step = Math.max(1, Math.ceil((Math.max(...values, 0) - Math.min(...values, 0)) / 5));
-  const low = Math.floor(Math.min(...values, 0) / step) * step;
-  const high = Math.max(low + step, Math.ceil(Math.max(...values, 0) / step) * step);
-  const start = Date.parse(points[0].day);
-  const duration = Math.max(1, Date.parse(points[points.length - 1].day) - start);
-  const x = p => 2 + 96 * (Date.parse(p.day) - start) / duration;
-  const y = value => 97 - 94 * (value - low) / (high - low);
-  const coords = key => points.map(p => x(p).toFixed(3) + ',' + y(p[key]).toFixed(3)).join(' ');
-  const stock = coords('stock');
-  let grid = '', labels = '';
-  for (let tick = low; tick <= high; tick += step) {
-    const top = y(tick).toFixed(2) + '%';
-    grid += '<line x1="2%" x2="98%" y1="' + top + '" y2="' + top + '" stroke="#363633" stroke-dasharray="2 6"/>';
-    labels += '<span style="top:' + top + '">' + tick + '%</span>';
+  const b = e.target.closest("button");
+  if (b?.dataset.choice) {
+    const t = b.dataset.choice,
+      s = q.value.trim(),
+      typed = ix.candidates(s).includes(t);
+    render(
+      t,
+      typed && s.split(/\s+/).length > 1 && s !== studies[t]?.q ? intent(s) : "story",
+      typed ? s : "",
+    );
+    q.blur();
   }
-  const shortDate = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', timeZone:'UTC'});
-  const dates = [points[0], points[Math.floor(points.length / 2)], points[points.length - 1]].map(p =>
-    '<span style="left:' + x(p) + '%">' + shortDate.format(new Date(p.day)) + '</span>').join('');
-  return '<div class="chartplot"><svg width="100%" height="100%" role="img" aria-label="Collected replay and SPY returns over time. Daily percentages follow in the table.">' +
-    grid + '<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">' +
-    '<polygon points="2,97 ' + stock + ' 98,97" fill="var(--orange)" opacity=".075"/>' +
-    '<polyline points="' + coords('spy') + '" vector-effect="non-scaling-stroke" fill="none" stroke="#b8b9b6" stroke-width="1.8" stroke-dasharray="5 6" stroke-linejoin="round"/>' +
-    '<polyline points="' + stock + '" vector-effect="non-scaling-stroke" fill="none" stroke="var(--orange)" stroke-width="2.9" stroke-linejoin="round"/></svg></svg>' +
-    '<div class="chartlabels">' + labels + '</div><div class="chartyears">' + dates + '</div></div>';
-}
-function featuredReplayCard(replay) {
-  const points = replay.closes.map(([day, stock, spy]) => ({day, stock, spy}));
-  const last = points[points.length - 1];
-  const signed = value => (value > 0 ? '+' : '') + pct(value);
-  const spread = last.stock - last.spy;
-  const daily = points.map(p => '<tr><td>' + dayTitle(p.day) + '</td><td>' +
-    signed(p.stock) + '</td><td>' + signed(p.spy) + '</td></tr>').join('');
-  return '<article class="record-box"><h2>Highest return above SPY in the replay tests</h2><p>' + esc(replay.method) + ' · ' +
-    'Original purchase dates · ' + replay.purchases + ' simulated purchases</p><div class="portfolio-card v1-card">' +
-    '<div class="score-head"><div><div class="score-label"><i class="swatch"></i>Rubble replay return</div>' +
-    '<div class="score-main ' + (last.stock < 0 ? 'loss' : 'gain') + '">' + signed(last.stock) + '</div>' +
-    '<div class="score-date">' + dayTitle(points[0].day) + ' – ' + dayTitle(last.day) + '</div></div>' +
-    '<div class="score-peer"><div class="score-label"><i class="swatch benchmark"></i>S&amp;P 500 (SPY)</div><div class="score-small">' + signed(last.spy) + '</div></div>' +
-    '<div class="score-peer"><div class="score-label">Lead over SPY</div><div class="score-small">' + spread.toFixed(2) + ' points</div></div></div>' +
-    replayGraph(points) + '<p class="panel-note">Rubble compared ' + replayComparison.count + ' versions using saved data, including tests with later purchases. R20 had the largest lead. Results ranged from ' + Math.abs(replayComparison.low).toFixed(2) + ' points behind SPY to ' + replayComparison.high.toFixed(2) + ' ahead. The middle result was ' + Math.abs(replayComparison.median).toFixed(2) + ' points ' + (replayComparison.median < 0 ? 'behind' : 'ahead of') + ' SPY. The tests cover different periods.</p></div>' +
-    '<details><summary>See the replay’s daily returns</summary><div class="tablewrap"><table><thead><tr><th>Close</th><th>Rubble replay</th><th>SPY</th></tr></thead><tbody>' + daily + '</tbody></table></div></details></article>';
-}
-function pickReturn(value) {
-  return (value > 0 ? '+' : '') + pct(value);
-}
-function replayTable() {
-  const rows = replaySummaries.map(book => '<tr><th scope="row">' + esc(book.method) + '</th><td>' +
-    book.count + '</td><td>' + book.beatSpy + '</td><td>' + pickReturn(book.stock) + '</td><td>' +
-    pickReturn(book.spy) + '</td><td>' + dayTitle(book.end) + '</td></tr>').join('');
-  return '<article class="record-box"><h2 id="replay-picks" tabindex="-1">Replay results by method</h2>' +
-    '<p>These three tests cover 82 simulated purchases across 79 stocks. Each stock and its benchmark use the same holding period.</p>' +
-    '<div class="tablewrap"><table><thead><tr><th>Method</th><th>Purchases</th><th>Beat SPY</th><th>Rubble return</th><th>SPY return</th><th>Through</th></tr></thead><tbody>' +
-    rows + '</tbody></table></div></article>';
-}
-function renderDesk(){
-  document.getElementById('examples').innerHTML='Example reports '+paperExamples.map(r =>
-    '<a href="'+stockLink(r.ticker)+'">'+esc(r.ticker)+'</a>').join(' ');
-  const latestNews=companyNews.slice().sort((a,b)=>b.day.localeCompare(a.day));
-  const withDecision = latestNews.find(item => recordsFor(item.ticker).some(r => r.state === 'purchased'));
-  const stories = withDecision ? [withDecision, ...latestNews.filter(item => item !== withDecision).slice(0,3)] : latestNews.slice(0,3);
-  document.getElementById('market-list').innerHTML=stories.map(item=>eventCard(item,true)).join('');
-  const marks=paperRecord.marks, latest=marks[marks.length-1];
-  const complete = latest && latest.day === paperRecord.through && Number.isFinite(latest.stock) && Number.isFinite(latest.spy);
-  const comparison = complete
-    ? 'Since paper purchase, R40 returned ' + pickReturn(latest.stock) + ' on ' + paperRecord.funded +
-      ' simulated ' + (paperRecord.funded === 1 ? 'purchase' : 'purchases') + '. The S&amp;P 500 fund returned ' + pickReturn(latest.spy) + ' over the same holding periods. ' + dayTitle(marks[0].day) + ' – ' + dayTitle(latest.day) + '.'
-    : 'The tracker is waiting for closing prices to compare Rubble with the S&amp;P 500 fund.';
-  const tr=(cells)=>'<tr>'+cells.map(s=>'<td>'+s+'</td>').join('')+'</tr>';
-  const exampleRows = paperExamples.map(row => {
-    const link = '<a href="' + stockLink(row.ticker) + '">' + esc(row.ticker) + '</a>';
-    if (row.state === 'passed') return tr([link, 'Passed', dayTitle(row.reviewed), '—', '—']);
-    return tr([link, 'Paper purchase', dayTitle(row.reviewed), pickReturn(row.priceMove.pct), pickReturn(row.stock)]);
-  }).join('');
-  const rows=marks.map(m=>tr([dayTitle(m.day),m.stock===null?'Unavailable':pct(m.stock),m.spy===null?'Unavailable':pct(m.spy)])).join('');
-  const completeMarks=marks.filter(m=>m.stock!==null && m.spy!==null);
-  let downside='';
-  if(completeMarks.length && new Set(completeMarks.map(p=>p.capital)).size===1){
-    let peak=1,fall=0;
-    for(const m of completeMarks){const value=1+m.stock/100;peak=Math.max(peak,value);fall=Math.max(fall,100*(1-value/peak));}
-    downside='<p>Largest drop from an earlier high across the recorded closes: '+pct(fall)+'.</p>';
-  }
-  document.getElementById('record-content').innerHTML=
-    '<p><a href="#record/replays">Compare three replay methods →</a></p>' +
-    '<article class="record-box"><h2>Forward paper results · R40</h2><p>' + comparison + '</p>' +
-    '<h3>Three example decisions</h3><p>The account total includes every paper purchase. These examples show two purchases and a pass, with returns through Dec 4, 2026.</p>' +
-    '<div class="tablewrap"><table><thead><tr><th>Report</th><th>Decision</th><th>Recorded</th><th>Since selection</th><th>Since paper purchase</th></tr></thead><tbody>'+exampleRows+'</tbody></table></div>' +
-    '<p class="meta">R40 recorded its first public paper picks on Nov 28 and posted them on Dec 7 with results through Dec 4, 2026.</p>' +
-    '<details><summary>See the daily figures and assumptions</summary><p>The three named examples were published after a delay of at least five days. The “Since selection” figures start at the decision day’s close, or the previous close if the market was closed. Tracking began '+dayTitle(paperRecord.firstTracked)+'. Each purchase puts $10,000 into the stock and $10,000 into SPY at their opening prices on the entry date. The first day’s result runs from the open to the close. Both returns are before fees and taxes.</p>'+
-    downside+'<p>'+paperRecord.closed+' purchases have reached the end of their planned holding period. The tracker missed '+paperRecord.missed+' decision deadlines. This is an account-wide count.</p><p>Since tracking began, the market report missed '+paperRecord.gaps+' sessions'+(paperRecord.gapDays?.length?' ('+paperRecord.gapDays.map(dayTitle).join(' and ')+')':'')+'.</p>'+
-    '<div class="tablewrap"><table><thead><tr><th>Close</th><th>Rubble</th><th>SPY</th></tr></thead><tbody>'+rows+'</tbody></table></div></details></article>' +
-    featuredReplayCard(featuredReplay) + replayTable();
-}
-renderDesk();
+  if (!e.target.closest("#ask")) closeMatches();
+  if (b?.dataset.t) render(b.dataset.t);
+  if (b?.dataset.topic) render(current, b.dataset.topic, "", true);
+  if (b?.dataset.save) switchSaved(b.dataset.save);
+  if (b?.id === "retry") route();
+});
+route();
+// Keep the saved count and search controls ready on direct links to other pages.
+if ($("searchArea").hidden) directory().catch(() => {});

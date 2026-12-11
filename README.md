@@ -1,17 +1,44 @@
-# Rubble stock research
+# Rubble
 
-[Open the demo](https://mikefazio84-cloud.github.io/rubble-evidence-demo/). Look up a U.S.-listed stock by symbol or company name to read its dated financial report. Figures come from SEC filings. Each report links to the original and shows a decision only for one of the three fixed examples. Try DAR for a simulated purchase or AAL for a pass. Each result gives its date. Company announcements link to the original filing or release.
+[Ask about a stock](https://mikefazio84-cloud.github.io/rubble-evidence-demo/) · [My role](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#build) · [Simulated results](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#history)
 
-## Paper tracking
+I built Rubble to answer two questions after a stock falls. What changed in the business? Would buying the stock have beaten an S&P 500 fund over the same dates?
 
-The paper account compares each simulated $10,000 purchase with the same amount in SPY on the same date. The public record shows closing values before fees and taxes. The named examples are fixed at their original dates. Other lookups show company information only. Feed updates publish aggregate results. The historical Rubble v1 simulation is a separate study.
-
-## Inspect the work
-
-Open Track record to see dated decisions, gains, losses, and missing observations. Under My role, try the fictional citation exercise or download the code sample. Run its nine tests with Node.js 18 or later.
-
-    node --test checker.test.js
-
-The site reads published snapshots. The search runs in the browser. To read a downloaded copy, serve the repository with a local HTTP server so the browser can load the filing tables. The base filing edition uses the SEC company facts and ticker archives downloaded August 7, 2026. Nike and NVIDIA include newer issuer filings checked December 7. Filing dates appear on each report.
+I designed the research and historical tests, directed the AI-assisted development and built a tracker for new paper decisions. This repository contains the public demo and a standalone example of how I check a reader’s citations. The investment rules stay private.
 
 Michael Fazio
+
+## Try three things
+
+1. [Read Darling Ingredients’ cash flow](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#today/DAR). A dividend changed the year-over-year comparison. Open the calculation, then reveal what the next filing showed. Try “Can it survive?” or enter a different company.
+2. [Change a quote](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#lab/unsupported). A fictional AI response cites a genuine sentence and reaches an unsupported conclusion. Change one word or move the decision before publication. The checker verifies the source, wording and timing. A person judges what the passage supports.
+3. [Inspect the 20-year simulation](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#history). Move across the chart, then read how the results changed when I excluded positions spanning four major selloffs. Compare that study with the [paper account](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#record/paper) and [historical replays](https://mikefazio84-cloud.github.io/rubble-evidence-demo/#record/replays).
+
+## How the demo works
+
+The site runs in a browser without a build step, API key or live model. The search uses company names, symbols and topic rules. It loads the public directory and fetches filing tables by the first letter of each requested symbol. The optional review list saves tickers in local browser storage. Shared report URLs contain a ticker and topic. The text of a visitor’s question stays in the browser.
+
+- [engine.js](engine.js) matches questions and calculates comparisons. [research.js](research.js) and [funding.js](funding.js) add six written cases with source links. Subsequent filings are marked separately.
+- [workspace.js](workspace.js) renders company reports, search suggestions and the review list. [reports.js](reports.js) displays the three studies and citation exercise.
+- [checker.js](checker.js) runs the same checks in the browser and in the [downloadable code sample](Rubble_code_sample.zip). The example uses fictional, scripted responses.
+- [scripts/build_reports.py](scripts/build_reports.py) converts SEC ticker and company facts files into the published [filing archive](reports). The base edition is dated August 7, 2026. Nike and NVIDIA include later reports. Check the individual filing dates and linked originals.
+
+The archive lists 10,398 symbols. Of those, 8,496 have at least one extracted figure and 3,090 have prior-period comparisons for sales, net income and operating cash. Multiple securities can belong to one issuer. A missing figure stays missing. The demo has no live prices or trading recommendations.
+
+## How to read the results
+
+The historical simulation includes modeled costs and taxes. I selected its rules after studying the same period. The paper account compares each simulated $10,000 purchase with a matched SPY purchase before fees and taxes. The three named examples are fixed at their published dates and do not identify every position. The replay chart features the largest lead among 13 versions compared after the fact. These three records answer different questions. None represents a live investment return.
+
+## Run it locally
+
+From the repository root, use Node.js 22.12 or later and Python 3. No dependency installation is required.
+
+```sh
+node --test checker.test.js
+node verify.mjs
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [the local demo](http://127.0.0.1:8000/). The first command runs nine citation checks. The second verifies archive structure, ticker matching, all five topic views for each symbol with figures, selected calculations and the chart endpoints. These checks cannot establish whether a trading method works.
+
+DM Sans and DM Mono are bundled under their [DM Sans](fonts/dm-sans-OFL.txt) and [DM Mono](fonts/dm-mono-OFL.txt) open font licenses.
