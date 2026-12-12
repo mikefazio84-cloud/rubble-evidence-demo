@@ -1,5 +1,5 @@
 // Display the published snapshots independently. A filing never generates a trade.
-import { date } from "./engine.js";
+import { date } from "./engine.js?v=plain3";
 
 const repo = "https://github.com/mikefazio84-cloud/rubble-evidence-demo";
 const cash = (n) => "$" + n.toLocaleString("en-US");
@@ -32,20 +32,42 @@ export async function loadJSON(path) {
   return response.json();
 }
 
+const company = { DAR: "Darling Ingredients", TFIN: "Triumph Financial", AAL: "American Airlines" };
+function movement(n) {
+  if (!Number.isFinite(n)) return "had no recorded result";
+  if (n === 0) return "broke even";
+  return (n > 0 ? "gained " : "lost ") + Math.abs(n).toFixed(2) + "%";
+}
+
+// Use the same dates, values and scale for both lines as on the full chart.
+export function featuredTest() {
+  const { method, purchases, closes } = featuredReplay;
+  const end = closes.at(-1);
+  const { line } = plotLines(closes, false);
+  return `<a class="featuredTest" href="#record/replays">
+    <div class="testIntro"><span class="eyebrow">Best of ${replayComparison.count} historical tests</span>
+    <span class="testDates">${date(closes[0][0]).replace(", " + end[0].slice(0, 4), "")} – ${date(end[0])} · ${purchases} simulated purchases</span></div>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <polyline points="${line(2)}" stroke="var(--muted)" vector-effect="non-scaling-stroke"/>
+    <polyline points="${line(1)}" stroke="var(--orange)" vector-effect="non-scaling-stroke"/></svg>
+    <div class="testValues"><span>${method} <b>${percent(end[1])}</b></span><span>S&amp;P 500 fund <b>${percent(end[2])}</b></span></div>
+    <span class="testLink">See the ${method} test →</span></a>`;
+}
+
 export function related(t) {
   const example = paperExamples.find((e) => e.ticker === t);
   const updates = companyNews.filter((item) => item.ticker === t);
   let detail = "";
   if (example) {
     const e = example;
-    detail = `<section class="extra"><div class="eyebrow">Separate paper decision · ${date(e.reviewed)}</div>
+    detail = `<details class="announcement"><summary>Separate R40 test · ${date(e.reviewed)}<span>Did Rubble choose this stock?</span></summary>
   ${
     e.state === "purchased"
-      ? `<h2>Rubble made a paper purchase.</h2>
-  <p>From the open on ${date(e.entry)} through ${date(e.mark)}, ${t} returned ${percent(e.stock)}. The same amount in SPY returned ${percent(e.spy)}. The share price moved ${percent(e.priceMove.pct)} from the close on ${date(e.priceMove.start)}, the last trading day before selection.</p>`
-      : `<h2>Rubble passed on a purchase.</h2><p>There was no paper position to track. A pass gives no instruction to sell.</p>`
+      ? `<p>Yes. From the opening price on ${date(e.entry)} through ${date(e.mark)}, ${company[t]} ${movement(e.stock)}. The same amount in SPY, a fund that follows the S&amp;P 500, ${movement(e.spy)}.</p>
+  <p>The price changed by ${percent(e.priceMove.pct)} if you start at the close on ${date(e.priceMove.start)}, the last trading day before the decision.</p>`
+      : `<p>Rubble skipped this stock. There was no purchase to track. That decision tells us nothing about whether to sell shares we already own.</p>`
   }
-  <p>The filing review above is independent of this decision.</p><a href="#record/paper">See all three public examples →</a></section>`;
+  <p>No money changed hands. The company report above is separate from this decision.</p><a href="#record/paper">See all three R40 examples →</a></details>`;
   }
   const news = updates
     .map(
@@ -56,8 +78,8 @@ export function related(t) {
   return (
     news +
     detail +
-    `<div class="trail"><div><h2>What happens after a stock falls?</h2><p>I built Rubble to study the business behind a selloff and test whether buying the stock would have beaten an S&amp;P 500 fund over the same dates.</p></div>
- <div><a href="#history">Explore the 20-year simulation →</a><a href="#build">How I built Rubble →</a></div></div>`
+    `<div class="trail"><div><h2>What happens after a stock falls?</h2><p>I built Rubble to ask two questions. Did the business get worse? How would buying the stock have compared with putting the same money in an S&amp;P 500 fund?</p></div>
+ <div><a href="#record/replays">See the R20 test →</a><a href="#build">How I built Rubble →</a></div></div>`
   );
 }
 
@@ -68,12 +90,7 @@ function scores(left, right) {
   return `<div class="scores">${score(...left)}${score(...right, "peer")}</div>`;
 }
 
-// Keep the actual time gaps between observations and show the nearest recorded point.
-function seriesChart(container, rows, historical) {
-  const name = historical ? "Rubble v1" : featuredReplay.method;
-  const heading = historical ? "Simulated account balances" : "Cumulative simulated returns";
-  const fmt = historical ? cash : percent;
-  const label = (i) => (historical ? rows[i][0] : date(rows[i][0]));
+function plotLines(rows, historical) {
   const vals = rows.flatMap((r) => r.slice(1));
   const low = historical ? 0 : Math.floor(Math.min(...vals) / 2) * 2;
   const high = historical ? 10e6 : Math.ceil(Math.max(...vals) / 2) * 2;
@@ -89,6 +106,16 @@ function seriesChart(container, rows, historical) {
   const x = (i) => (100 * (times[i] - times[0])) / (times.at(-1) - times[0]);
   const y = (v) => (100 * (high - v)) / (high - low);
   const line = (k) => rows.map((r, i) => x(i) + "," + y(r[k])).join(" ");
+  return { line, x, y, low, high };
+}
+
+// Keep the actual time gaps between observations and show the nearest recorded point.
+function seriesChart(container, rows, historical) {
+  const name = historical ? "Rubble v1" : featuredReplay.method;
+  const heading = historical ? "Simulated account balances" : "Cumulative simulated returns";
+  const fmt = historical ? cash : percent;
+  const label = (i) => (historical ? rows[i][0] : date(rows[i][0]));
+  const { line, x, y, low, high } = plotLines(rows, historical);
   const axis = (n) => (historical ? "$" + n / 1e6 + "M" : +n.toFixed(1) + "%");
   const ticks = historical
     ? [0, 2e6, 4e6, 6e6, 8e6, 10e6]
@@ -106,7 +133,7 @@ function seriesChart(container, rows, historical) {
   <div class="guide"></div><i class="dot primaryDot"></i><i class="dot spyDot"></i>
   ${endpoints.map((i, k) => `<span class="axisLabel" style="left:${x(i)}%;transform:translateX(${k === 0 ? 0 : k === endpoints.length - 1 ? -100 : -50}%)">${historical ? label(i).slice(-4) : label(i).split(",")[0]}</span>`).join("")}
  </div>
- <div class="scrub"><input type="range" aria-label="Explore each recorded date" min="0" max="${rows.length - 1}" value="${rows.length - 1}"></div>
+ <div class="scrub"><input type="range" aria-label="Choose a date" min="0" max="${rows.length - 1}" value="${rows.length - 1}"></div>
  <details class="numbers"><summary>${historical ? "See all account balances" : "See all daily returns"}</summary>${table(
    ["Date", name, "SPY"],
    rows.map((r, i) => [label(i), fmt(r[1]), fmt(r[2])]),
@@ -151,15 +178,15 @@ function seriesChart(container, rows, historical) {
 function historyView() {
   return `<article class="recordBody">
  <div class="eyebrow">Historical simulation · Jan 5, 2006 – Jun 8, 2026</div>
- <h2>Rubble v1 vs. the S&amp;P 500</h2>
- <p>Both accounts started with $1 million and include modeled taxes and trading costs. I chose the rules for buying after a crash using the same years shown here.</p>
- <div class="panel">${scores(["Rubble v1 · annualized", "+11.84%", ""], ["SPY · annualized", "+10.04%", ""])}
+ <h2>What happened to $1 million over 20 years?</h2>
+ <p>In this test, $1 million grew to $9.82 million with Rubble and $7.05 million with SPY. Both results include estimated taxes and trading costs. I used these same years to choose the rules, so the result may look better than it would with new data.</p>
+ <div class="panel">${scores(["Rubble v1 · per year", "+11.84%", ""], ["SPY · per year", "+10.04%", ""])}
  <div id="seriesChart"></div></div>
- <p class="caption">The chart connects the opening balance, year-end balances and final June balance. Use the slider to inspect a date.</p>
+ <p class="caption">Each percentage is the steady yearly return that would produce the final balance. Move the slider to see the opening balance, each year-end and the final balance in June.</p>
  <div class="lessons">
- <div class="watch"><h3>How much depended on major selloffs?</h3><p>When I excluded positions that overlapped the 2008, 2009, 2011 or 2020 selloffs, the annual lead fell from 1.80 to 0.13 percentage points. Rubble’s largest decline grew to 56.16%.</p></div>
- <div><h3>How much could the account fall?</h3><p>Measured daily, Rubble fell 54.48% from its high at the worst point. SPY fell 55.34%. The yearly chart skips the daily lows.</p></div>
- </div><a href="#record/paper">See what happened when paper tracking began →</a></article>`;
+ <div class="watch"><h3>Most of Rubble’s lead came from four market drops.</h3><p>I reran the test without investments held during the drops in 2008, 2009, 2011 and 2020. Rubble’s yearly lead shrank from 1.80 percentage points to 0.13. Its worst fall grew to 56.16%.</p></div>
+ <div><h3>Both accounts lost more than half their value at one point.</h3><p>In the original test, Rubble’s biggest fall from a previous high was 54.48%. SPY’s was 55.34%. I measured this daily. The yearly chart skips those lows.</p></div>
+ </div><a href="#record/replays">See the separate R20 test →</a></article>`;
 }
 
 function paperView() {
@@ -170,42 +197,44 @@ function paperView() {
   const examples = paperExamples
     .map((e) => {
       const buy = e.state === "purchased";
-      return `<article class="case"><div><a class="label" href="#today/${e.ticker}">${e.ticker} ↗</a><h3>${buy ? "Paper purchase" : "Passed"}</h3></div>
- <p>Reviewed ${date(e.reviewed)}${buy ? " · Entry " + date(e.entry) : ""}</p>
- ${buy ? `<div class="pair"><span>Since purchase <b>${percent(e.stock)}</b></span><span>Matched SPY <b>${percent(e.spy)}</b></span></div><p>Since selection <span>${percent(e.priceMove.pct)}</span></p>` : `<p>Rubble did not open a position. A pass gives no instruction to sell.</p>`}
- <a href="#today/${e.ticker}">Open research →</a></article>`;
+      return `<article class="case"><div><a class="label" href="#today/${e.ticker}">${e.ticker} ↗</a><h3>${company[e.ticker]}</h3></div>
+ <p>${buy ? "Simulated purchase on " + date(e.entry) : "Skipped on " + date(e.reviewed)}</p>
+ ${buy ? `<div class="pair"><span>Stock <b>${percent(e.stock)}</b></span><span>SPY <b>${percent(e.spy)}</b></span></div><p>Price change from the close before the decision <span>${percent(e.priceMove.pct)}</span></p>` : `<p>Rubble chose to skip this stock. There was no purchase to track.</p>`}
+ <a href="#today/${e.ticker}">Read the company report →</a></article>`;
     })
     .join("");
-  return `<article class="recordBody"><div class="eyebrow">Forward paper account · R40 · Through ${date(p.through)}</div>
- <h2>What happened after each decision?</h2>
- <p>Rubble recorded decisions as cases arrived. Each simulated purchase placed $10,000 in the stock and the same amount in SPY at the opening price. Returns use closing prices before fees and taxes.</p>
- <div class="panel paper">${scores(["R40 · " + p.funded + " purchases", complete ? percent(last.stock) : "—", date(first.day) + " – " + date(p.through)], ["Matched SPY", complete ? percent(last.spy) : "—", "Same dollars and entry dates"])}
- <p class="caption">${p.closed} completed positions · ${p.missed} missed decision deadlines · ${p.gaps} missing sessions</p>
- <details class="numbers"><summary>Daily figures and coverage</summary>
- <p>Tracking began ${date(p.firstTracked)}. Missing sessions were ${p.gapDays.map(date).join(" and ")}. A dash marks a missing observation. The first return runs from the open to the close.</p>
+  return `<article class="recordBody"><div class="eyebrow">R40 · Simulated purchases · Through ${date(p.through)}</div>
+ <h2>How did R40 do when it had to decide in advance?</h2>
+ <p>${complete ? `R40’s purchases ${movement(last.stock)}. The same money in SPY ${movement(last.spy)}.` : "The latest result is missing."} This version of Rubble recorded each decision before the result was known. The test is too short to say how R40 would do over a full year.</p>
+ <div class="panel paper">${scores(["R40 · " + p.funded + " purchases", complete ? percent(last.stock) : "—", date(first.day) + " – " + date(p.through)], ["SPY", complete ? percent(last.spy) : "—", "Same amount and dates"])}
+ <p>For each purchase, I compared $10,000 in the stock with $10,000 in SPY. Both started at the opening price. I used closing prices to track changes before fees and taxes.</p>
+ <p class="caption">${p.closed === 0 ? "Rubble hadn’t sold any of the stocks yet." : `Rubble had sold ${p.closed} of the stocks.`} It missed ${p.missed} decision deadlines. Records are missing for ${p.gaps} trading days.</p>
+ <details class="numbers"><summary>See daily results and missing dates</summary>
+ <p>Tracking began on ${date(p.firstTracked)}. The missing dates were ${p.gapDays.map(date).join(" and ")}. A dash means no result was recorded.</p>
  ${table(
    ["Close", "R40", "SPY"],
    p.marks.map((r) => [date(r.day), percent(r.stock), percent(r.spy)]),
  )}</details></div>
- <h3>Three published decisions</h3><p>These examples appeared on Dec 7, 2026 after a delay of at least five days. Returns below end Dec 4. They show two of the purchases and one pass. The account above includes every purchase.</p>
- <div class="cases">${examples}</div><p class="caption">Since selection measures the price change from the decision day’s close, or the prior close if the market was closed. Since purchase starts at the entry price.</p>
- <a href="#record/replays">Compare the replay tests →</a></article>`;
+ <h3>Three decisions from November 28, 2026</h3><p>I published these examples on December 7 after waiting at least five days. They show two of the three purchases and one stock Rubble skipped. The totals above include every purchase.</p>
+ <div class="cases">${examples}</div><p class="caption">The stock and SPY returns start at the opening price on November 30. The separate price change starts at the close on November 27, before the decision. Both comparisons end on December 4.</p>
+ <a href="#record/replays">See the R20 test →</a></article>`;
 }
 
 function replayView() {
   const r = featuredReplay,
     c = replayComparison,
     end = r.closes.at(-1);
-  return `<article class="recordBody"><div class="eyebrow">Historical replays · ${date(r.closes[0][0])} – ${date(end[0])}</div>
- <h2>How much did the method change the result?</h2>
- <p>I compared ${c.count} versions using saved data, including tests with later purchases. ${r.method} had the largest lead over SPY. I selected it for this chart after seeing the results. The tests cover different periods.</p>
- <div class="panel">${scores([r.method + " · replay", percent(end[1]), r.purchases + " simulated purchases"], ["Matched SPY", percent(end[2]), "Original purchase dates"])}
+  return `<article class="recordBody"><div class="eyebrow">Historical simulation · ${date(r.closes[0][0])} – ${date(end[0])}</div>
+ <h2>${r.method} beat the S&amp;P 500 fund by ${(end[1] - end[2]).toFixed(2)} percentage points.</h2>
+ <p>${r.method} is one of the ways Rubble tests buying stocks after a drop. Across ${r.purchases} simulated purchases, ${r.method} ${movement(end[1])} while SPY ${movement(end[2])}. I chose this chart after seeing all ${c.count} results. It had the biggest lead over SPY.</p>
+ <div class="panel">${scores(["Rubble · " + r.method, percent(end[1]), r.purchases + " simulated purchases"], ["S&P 500 fund · SPY", percent(end[2]), "Same purchase dates"])}
  <div id="seriesChart"></div></div>
- <div class="watch"><h3>Across all ${c.count} versions</h3><p>Results ranged from ${Math.abs(c.low).toFixed(2)} percentage points behind SPY to ${c.high.toFixed(2)} ahead. The median was ${c.median.toFixed(2)} points ahead.</p></div>
- <h3>Three methods, 82 simulated purchases across 79 stocks</h3>
- <p>Each stock and its benchmark use the same holding period.</p>
+ <p class="caption">These are total returns over the dates shown. Move the slider to compare the two results on a particular day.</p>
+ <div class="watch"><h3>How did the other versions do?</h3><p>The weakest version finished ${Math.abs(c.low).toFixed(2)} percentage points behind SPY. When I ranked the ${c.count} results, the one in the middle beat SPY by ${c.median.toFixed(2)} points. Some versions waited longer to buy. The tests cover different dates.</p></div>
+ <h3>Three versions, 82 simulated purchases across 79 stocks</h3>
+ <p>R20, R30 and R40 use different rules for buying after a stock falls. “Beat SPY” counts how many purchases earned more or lost less than SPY over the same dates.</p>
  ${table(
-   ["Method", "Buys", "Beat SPY", "Rubble", "SPY", "Through"],
+   ["Version", "Buys", "Beat SPY", "Rubble", "SPY", "Through"],
    replaySummaries.map((r) => [
      r.method,
      r.count,
@@ -215,24 +244,24 @@ function replayView() {
      date(r.end),
    ]),
  )}
- <a href="#history">See the separate 20-year simulation →</a></article>`;
+ <a href="#history">See the 20-year test →</a></article>`;
 }
 
 export async function showRecord(el, mode, active) {
   const period = mode === "history";
   const rows = period ? await loadJSON("history.json") : featuredReplay.closes;
   if (!active()) return;
-  el.innerHTML = `<div class="pageHead"><h1>Track record</h1><p>Three simulations against SPY, an S&amp;P 500 fund.</p></div>
- <div class="switches" aria-label="Type of test"><a href="#history" ${chosen(mode, "history")}>20-year simulation</a><a href="#record/paper" ${chosen(mode, "paper")}>Paper account</a><a href="#record/replays" ${chosen(mode, "replays")}>Replays</a></div>
+  el.innerHTML = `<div class="pageHead"><h1>Track record</h1><p>I compared Rubble with SPY, a fund that follows the S&amp;P 500. All results are simulations.</p></div>
+ <div class="switches" aria-label="Type of test"><a href="#record/replays" ${chosen(mode, "replays")}>R20 results</a><a href="#history" ${chosen(mode, "history")}>20-year test</a><a href="#record/paper" ${chosen(mode, "paper")}>R40 decisions</a></div>
  ${period ? historyView() : mode === "paper" ? paperView() : replayView()}`;
   const chart = el.querySelector("#seriesChart");
   if (chart) seriesChart(chart, rows, period);
 }
 
 const explanations = {
-  MISSING_SOURCE: "The reader gave no source ID.",
-  UNKNOWN_SOURCE: "The source ID does not match this notice.",
-  MISSING_QUOTE: "The reader gave no quote.",
+  MISSING_SOURCE: "The answer doesn’t say which notice it used.",
+  UNKNOWN_SOURCE: "The answer names the wrong notice.",
+  MISSING_QUOTE: "The answer gives no quote.",
   QUOTE_NOT_FOUND: "The quoted words do not appear exactly in the notice.",
   INVALID_TIME: "One of the times could not be read.",
   SOURCE_TOO_LATE: "The notice appeared after the selected decision time.",
@@ -244,19 +273,22 @@ export async function showRole(el, preset, active) {
   const sample = cases.find((c) => c.id === preset) || cases.find((c) => c.id === "unsupported");
   el.innerHTML = `<div class="pageHead roleHead"><div class="eyebrow">Michael Fazio · My role</div>
  <h1>How I built Rubble</h1>
- <p>When a stock crashes, I want to know what changed at the company. Then I want to know whether buying it would have beaten the S&amp;P 500.</p></div>
+ <p>When a stock crashes, did the business get worse, or did investors overreact? I built Rubble to study that question and test what would have happened if I’d bought the stock.</p></div>
  <div class="work">
- <div><h2>Research design</h2><p>I designed historical tests and compared each simulated purchase with the same dollars in SPY over the same dates. I also built a tracker to record decisions as new cases came in.</p><a href="#record/paper">Inspect the paper account →</a></div>
- <div><h2>AI and evidence</h2><p>I directed the AI-assisted development. Rubble uses an AI reader to review filings. I built checks for two things a reviewer can verify directly. Did the words appear in the source? Was it available in time?</p><a href="${repo}" target="_blank" rel="noopener">View the public code ↗</a></div>
- <div><h2>Product design</h2><p>I wanted readers to see the math, the source and what to check next. The public demo matches questions to dated figures and written research notes. It runs in your browser.</p><a href="#today/DAR">Explore a filing →</a></div>
+ <div><h2>What I built</h2><p>I designed the research, directed the AI-assisted development and built this demo. It matches your question to a company report, shows the math and tells you what to check next.</p><a href="#today/DAR">Read a sample report →</a></div>
+ <div><h2>How I tested it</h2><p>I compared each simulated purchase with putting the same money in an S&amp;P 500 fund on the same dates. Then I built a way to record new decisions before I knew the results.</p><a href="#record/replays">See my best historical test →</a></div>
+ <div><h2>Tools I use</h2><p>I use Claude Code to build and debug applications and GitHub to track changes to my code. I’m also learning Grok Build.</p><a href="${repo}" target="_blank" rel="noopener">See my code on GitHub ↗</a></div>
  </div>
  <div class="lab" id="lab">
- <div class="eyebrow">Try the citation checker · Fictional example</div>
- <h2>Can a real quote lead to a wrong conclusion?</h2>
- <p>Compare the reader’s claim with the original notice. Try changing a word in the quote or moving the decision time earlier.</p>
+ <div class="eyebrow">How I check AI answers · Fictional example</div>
+ <h2>Can an AI quote the right words and still get the answer wrong?</h2>
+ <p>Rubble uses AI to read company reports. I built a check for the source, exact words and date. A person still has to decide whether the quote supports the claim. Try changing a word or moving the decision to before the notice came out.</p>
  <div class="switches">${[...cases]
    .reverse()
-   .map((c) => `<a href="#lab/${c.id}" ${chosen(sample.id, c.id)}>${c.label}</a>`)
+   .map(
+     (c) =>
+       `<a href="#lab/${c.id}" ${chosen(sample.id, c.id)}>${{ unsupported: "Wrong conclusion", missing: "Missing quote", supported: "Supported claim" }[c.id]}</a>`,
+   )
    .join("")}</div>
  <div class="labGrid">
  <div class="labLeft">
@@ -265,14 +297,14 @@ export async function showRole(el, preset, active) {
  <div id="verdict" aria-live="polite"></div>
  </div>
  <form id="check">
- <label for="claim">Reader’s claim</label><textarea id="claim" rows="2" maxlength="500">${quote(sample.claim)}</textarea>
+ <label for="claim">AI’s claim</label><textarea id="claim" rows="2" maxlength="500">${quote(sample.claim)}</textarea>
  <label for="words">Quoted words</label><textarea id="words" rows="2" maxlength="500">${quote(sample.quote)}</textarea>
  <div class="inputs"><div><label for="sourceId">Source ID</label><input id="sourceId" maxlength="40" value="${quote(sample.source)}"></div>
  <div><label for="cutoff">Decision time · UTC</label><select id="cutoff"><option value="2099-04-06T16:10:00Z">16:10 · After</option><option value="2099-04-06T16:04:00Z">16:04 · Before</option></select></div></div>
- <div class="actions"><button type="submit" class="primary">Run citation check</button><button type="reset" class="outline">Reset</button></div>
+ <div class="actions"><button type="submit" class="primary">Check the quote</button><button type="reset" class="outline">Reset</button></div>
  </form></div></div>
- <div class="trail code"><div><h2>Inspect the checker</h2><p>The standalone example includes the source, three fictional cases and nine automated tests. The investment rules stay private.</p></div>
- <div><a href="${repo}/blob/main/checker.js" target="_blank" rel="noopener">Read the source ↗</a><a href="Rubble_code_sample.zip" download>Download code sample ↓</a></div></div>`;
+ <div class="trail code"><div><h2>How the check works</h2><p>The standalone example includes the source, three fictional cases and nine automated tests. The investment rules stay private.</p></div>
+ <div><a href="${repo}/blob/main/checker.js" target="_blank" rel="noopener">Read the code ↗</a><a href="Rubble_code_sample.zip" download>Download code sample ↓</a></div></div>`;
   const find = (id) => el.querySelector("#" + id);
   const result = find("verdict"),
     form = find("check");
@@ -285,9 +317,9 @@ export async function showRole(el, preset, active) {
     };
     const issues = checkCitation(notice, response);
     const original = Object.entries(response).every(([key, v]) => v === sample[key]);
-    result.innerHTML = `<div class="machine"><h3>${issues.length ? "Citation check failed" : "Citation check passed"}</h3><p>${issues.length ? issues.map((i) => explanations[i]).join(" ") : "The source matches, the quote is exact and the notice was available in time."}</p></div>
-  <div class="watch"><small>${original ? "Human review · Original example" : "Edited example"}</small><h3>${original ? sample.human : "A reviewer needs to check the meaning"}</h3>
-  <p>${original ? sample.reason : "The checker only verifies the source, wording and time. Read the claim against the notice to judge the conclusion."}</p></div>`;
+    result.innerHTML = `<div class="machine"><h3>${issues.length ? "The source check failed" : "The quote and date check out"}</h3><p>${issues.length ? issues.map((i) => explanations[i]).join(" ") : "The source matches, the quote is exact and the notice was available in time."}</p></div>
+  <div class="watch"><small>${original ? "A person checks the meaning" : "Edited example"}</small><h3>${original ? sample.human : "A reviewer needs to check the meaning"}</h3>
+  <p>${original ? sample.reason : "Read the notice again. Does it actually say what the answer claims?"}</p></div>`;
   }
   form.oninput = () => {
     result.innerHTML = "<p>Run the check to review your changes.</p>";

@@ -1,6 +1,15 @@
-import { loadJSON, related, showRecord, showRole } from "./reports.js";
-import { index, analyze, intent, followUp, questions, date, money, title } from "./engine.js";
-import { studies } from "./research.js";
+import { featuredTest, loadJSON, related, showRecord, showRole } from "./reports.js?v=plain3";
+import {
+  index,
+  analyze,
+  intent,
+  followUp,
+  questions,
+  date,
+  money,
+  title,
+} from "./engine.js?v=plain3";
+import { studies } from "./research.js?v=plain3";
 const $ = (s) => document.getElementById(s);
 const esc = (t) =>
   String(t ?? "").replace(
@@ -111,7 +120,7 @@ function savedButton(t) {
     '<button class="iconBtn" data-save="' +
     t +
     '" aria-label="' +
-    (saved.includes(t) ? "Remove from review list" : "Save to review list") +
+    (saved.includes(t) ? "Remove saved report" : "Save report") +
     '" aria-pressed="' +
     saved.includes(t) +
     '">' +
@@ -132,49 +141,45 @@ function switchSaved(t) {
   let btn = ans.querySelector("[data-save]");
   if (current === t && btn) btn.outerHTML = savedButton(t);
   if (!$("list").hidden) drawList();
-  if (!local) msg.textContent = "The review list will last for this session only.";
+  if (!local)
+    msg.textContent = "This browser can only keep your saved reports until you close this page.";
 }
 function drawList() {
+  const where = local
+    ? "You can return to these reports in this browser."
+    : "This list lasts until you close this page.";
+  const empty = `<section class="empty">
+    <h2>You haven’t saved any reports yet.</h2>
+    <p>Open a company’s report and choose <strong>Save</strong>. It will appear here so you can read it again.</p>
+    <div class="actions"><button id="more" class="primary">Find a company</button>
+    <button data-t="DAR" class="outline sample">See a sample report</button></div>
+    </section>`;
+  const entries = saved
+    .map((t) => {
+      const f = db[t][2],
+        r = f ? analyze(t, f) : null;
+      return `<article class="listrow">
+      <button class="view" data-t="${t}"><span>${esc(pretty(t))}</span><span class="label">${t}</span>
+      <small>${f ? "Report from " + date(f[1]) : "Company records"}</small></button>
+      <div><h3>${esc(r?.title || "Read the company’s original reports.")}</h3>
+      <p>${esc(r?.watch || "Rubble has no matching figures for this symbol. The company’s reports are available from the SEC.")}</p>
+      <button class="reopen" data-t="${t}" aria-label="Open report for ${esc(pretty(t))}">Open report →</button></div>
+      <button class="remove" data-save="${t}" aria-label="Remove ${esc(pretty(t))} from saved reports">Remove</button>
+    </article>`;
+    })
+    .join("");
   $("list").innerHTML =
-    '<div class="listhead"><div><h1>Review list</h1><p>Compare the questions to take into your next meeting. ' +
-    (local ? "Saved on this device." : "Saved for this session.") +
-    '</p></div><button class="outline" id="more">Find a company</button></div>' +
-    (saved.length
-      ? saved
-          .map((t) => {
-            let f = db[t][2],
-              r = f ? analyze(t, f) : null;
-            return (
-              '<div class="listrow"><button class="view" data-t="' +
-              t +
-              '"><span class="label">' +
-              t +
-              "</span><span>" +
-              esc(pretty(t)) +
-              "</span><small>" +
-              (f ? date(f[1]) : "SEC directory") +
-              "</small></button><div><h3>" +
-              esc(r?.title || "Review the underlying security.") +
-              "</h3><p>" +
-              esc(r?.watch || "Open the issuer record to see which reports are available.") +
-              '</p></div><button class="remove" data-save="' +
-              t +
-              '" aria-label="Remove ' +
-              t +
-              ' from review list">Remove</button></div>'
-            );
-          })
-          .join("")
-      : '<div class="empty"><h2>Keep the companies you want to revisit.</h2><p>Use Save on a report to collect it here, along with the question to check next.</p><button data-t="DAR" class="primary">Explore Darling Ingredients</button></div>');
-  $("more").onclick = () => {
-    go("#today", { focus: true });
-  };
+    `<div class="listhead"><div><h1>Saved reports</h1>
+    ${saved.length ? "<p>" + where + "</p>" : ""}</div>
+    ${saved.length ? '<button class="outline" id="more">Find another company</button>' : ""}</div>` +
+    (entries || empty);
+  $("more").onclick = () => go("#search", { focus: true });
 }
 function showChart(v, f) {
   if (v.figures) {
     const max = Math.max(...v.figures.map((k) => k[1]));
     return (
-      '<aside class="chart"><div class="charthead"><h3>Funding snapshot</h3><small>$ millions</small></div><div class="legend">As of ' +
+      '<aside class="chart"><div class="charthead"><h3>Cash and bills</h3><small>$ millions</small></div><div class="legend">As of ' +
       date(f[0]) +
       "</div>" +
       v.figures
@@ -191,12 +196,12 @@ function showChart(v, f) {
         .join("") +
       '<p class="figNote">' +
       (v.detail ||
-        "These balances have different uses and due dates. They are not a calculation of cash available to shareholders.") +
+        "The amounts come due at different times. Check when the company must pay each bill and what money it can use.") +
       "</p></aside>"
     );
   }
   if (!v.bars?.length)
-    return '<aside class="chart"><div class="eyebrow">Comparison limit</div><h3>One period available</h3><p>This extract lacks a matching prior figure. Review the original report before drawing a trend.</p></aside>';
+    return '<aside class="chart"><div class="eyebrow">What we know</div><h3>We have one set of numbers.</h3><p>We don’t have matching numbers from a year earlier. The company’s full report may show how things changed.</p></aside>';
   const max = Math.max(1, ...v.bars.flat().map(Math.abs));
   const fmt = (n) =>
     v.unit.startsWith("$")
@@ -235,10 +240,10 @@ function showChart(v, f) {
       )
       .join("") +
     (v.bars.flat().some((n) => n < 0)
-      ? "<small>Bar length shows magnitude. A minus sign indicates a negative value.</small>"
+      ? "<small>A minus sign means a loss or cash going out. The bar shows the size of the amount.</small>"
       : "") +
     (v.math
-      ? '<details class="math"><summary>How Rubble calculated this ' +
+      ? '<details class="math"><summary>Show the math ' +
         icon("next") +
         "</summary><p>" +
         esc(v.math) +
@@ -251,7 +256,7 @@ function showRows(t, f, v) {
   const u = f[4],
     rows = Object.keys(title).filter((k) => f[5][k]);
   return (
-    '<section class="sources"><h2>Check the filing</h2><p>' +
+    '<section class="sources"><h2>Check the company’s numbers</h2><p>' +
     esc(f[2]) +
     " · " +
     (f[2] === "10-Q" || f[2].startsWith("8-K") ? "Quarter" : "Year") +
@@ -274,9 +279,14 @@ function showRows(t, f, v) {
       )
       .join("") +
     "</tbody></table>" +
+    '<details class="numbers glossary"><summary>What do these numbers mean?</summary><p>Sales are what the company charged for goods and services. Profit is what it earned after expenses. A loss means expenses were higher than income.</p><p>Cash from the business is the money that came in minus the money paid out to run it. Companies call this operating cash flow. A company can count a sale before the customer pays.</p><p>K means thousand, M means million and B means billion. A dash means a figure is missing. It doesn’t mean zero.</p>' +
+    (v.section || studies[t]?.section
+      ? "<p>In the original report, look for " + esc(v.section || studies[t]?.section) + ".</p>"
+      : "") +
+    "</details>" +
     '<div class="sourceLinks">' +
-    ext(doc(t), v.section || studies[t]?.section || "Original filing") +
-    ext(archive(db[t][1]), "Check for newer filings") +
+    ext(doc(t), "Read the original report") +
+    ext(archive(db[t][1]), "Find newer reports") +
     "</div></section>"
   );
 }
@@ -286,22 +296,22 @@ function unresolved(t, id) {
   return (
     '<section class="openNote"><h2>' +
     (spy
-      ? "SPY is Rubble’s market benchmark."
+      ? "SPY is the fund Rubble compares its results with."
       : isFund
-        ? "Start with the security’s structure."
-        : "The SEC record is the next place to check.") +
+        ? "First, check what this fund or trust owns."
+        : "Rubble found this symbol, but the numbers are missing.") +
     "</h2><p>" +
     (spy
-      ? "SPY tracks the S&P 500 before expenses. To test a recovery, compare the same starting dollars on the same dates, including distributions and trading costs. A gain can still fall short of the index."
+      ? "SPY follows the S&amp;P 500, a group of large U.S. companies. A stock can make money and still do worse than the fund. Rubble compares the same amount of money over the same dates."
       : isFund
-        ? "A pool of holdings may have very different risks from an operating company. Check its holdings, fees and concentration. This entry has no comparable set of company figures."
-        : "Rubble matched the symbol to an issuer but could not extract a comparable set of accounts. Open the latest report and check the filing date, security class, debt due and available cash.") +
+        ? "A fund can own many different investments. Its risks depend on what it owns, how much it has in each investment and what it charges. The company figures here can’t answer those questions."
+        : "Open the company’s reports at the U.S. Securities and Exchange Commission (SEC). For a first check, look at how much cash the company can use and how much debt it must pay soon.") +
     '</p><div class="sourceLinks">' +
-    ext(archive(id), "Open SEC record") +
+    ext(archive(id), "See reports on the SEC website") +
     (spy
       ? ext(
           "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy",
-          "Fund objective",
+          "Read how SPY works",
         )
       : "") +
     "</div></section>"
@@ -313,16 +323,19 @@ function showReport(t, mode, question) {
   const [, id, f] = db[t],
     study = studies[t],
     v = f ? analyze(t, f, mode) : null;
-  populate(
-    question ||
-      (mode === "story" ? study?.q || "What changed at " + t + "?" : t + " · " + questions[mode]),
-  );
-  const label = f
-    ? (f[2].startsWith("8-K") ? "Released " : "Filed ") + date(f[1])
-    : "Issuer directory";
+  const name = study?.name || (pretty(t).length < 32 && pretty(t) !== db[t][0] ? pretty(t) : t);
+  const prompts = {
+    story: study?.q || `What changed at ${name}?`,
+    risk: `Can ${name} pay its bills?`,
+    cash: `Did ${name} bring in more cash?`,
+    profit: `How did profit change at ${name}?`,
+    sales: `How did sales change at ${name}?`,
+  };
+  populate(question || prompts[mode]);
+  const label = f ? "Report from " + date(f[1]) : "Company records";
   const shortTab = {
     story: "Overview",
-    risk: "Survival",
+    risk: "Bills",
     cash: "Cash",
     profit: "Profit",
     sales: "Sales",
@@ -355,7 +368,7 @@ function showReport(t, mode, question) {
     '</h2></div><div class="tagline">' +
     esc(label) +
     " · " +
-    (v?.link ? "Research note" : f ? "Archived figures" : "SEC record") +
+    (v?.link ? "Company report and analysis" : f ? "Past results" : "SEC website") +
     '</div></div><div class="actions">' +
     savedButton(t) +
     '<button class="iconBtn print" id="print" aria-label="Print report">' +
@@ -367,39 +380,41 @@ function showReport(t, mode, question) {
       question,
     )
   )
-    warn =
-      "This archive cannot verify a live price move or its cause. The figures below come from the dated report.";
+    warn = "Rubble can’t verify today’s price or why it moved. Here’s what the company reported.";
   if (
     /\b(buy(?:ing)?|sell(?:ing)?|worth|recover\w*|rebound\w*|trade|invest\w*|target|beat|forecast|hold|opinion)\b/i.test(
       question,
     ) &&
     question !== study?.q
   )
-    warn = "This review covers the business. It does not forecast returns or recommend a trade.";
+    warn =
+      "Rubble can show how the business changed. It can’t predict the stock price or tell you whether to buy or sell.";
   if (
     !v?.figures &&
     /\b(cash on hand|cash balance|how much cash|cash reserves|available cash)\b/i.test(question)
   )
     warn =
-      "The extract does not give the available cash balance. Operating cash is a flow over time.";
+      "This summary shows cash moving through the business. We don’t know how much the company has available today.";
   if (
     /\b(dividends?|stock split|outlook|employees|valuation|cheap|insider\w*|ceo|management|capitalization|p\/e|eps|lawsuits?|options|short interest)\b/i.test(
       question,
     ) &&
     !(t === "DAR" && /dividend/i.test(question))
   )
-    warn = "This question goes beyond the available figures. Here is the related filing context.";
+    warn =
+      "These figures can’t answer that question. Here’s what we can check in the company’s report.";
   if (/\b(dilut\w*|issuing shares|share count|ownership|new shares)\b/i.test(question))
     warn =
-      "The extract cannot verify new share issuance. Check the stockholders’ equity statement and any later financing terms.";
-  if (f && f[1] < "2025-12-01") warn += " This filing is over a year old as of December 2026.";
+      "We can’t tell from these numbers whether the company sold new shares. Look for changes in the number of shares in its reports.";
+  if (f && f[1] < "2025-12-01")
+    warn += " This report was already over a year old in December 2026.";
   if (!f && warn)
     warn =
-      "This entry links to the issuer’s filings. The archive cannot assess a recent price change or make a trading recommendation.";
+      "You can read the original reports below. Rubble can’t verify a price change or say whether to trade.";
   const update = v?.next
     ? '<details class="update"><summary>' +
       icon("clock") +
-      "<span>What did the next filing show?</span><small>" +
+      "<span>What happened in the next report?</span><small>" +
       v.next.date +
       "</small>" +
       icon("next") +
@@ -413,14 +428,14 @@ function showReport(t, mode, question) {
     : "";
   const body = f
     ? '<div class="grid"><section class="insight"><div class="eyebrow">' +
-      (v.link ? "Rubble’s reading" : "What the numbers say") +
+      (v.link ? "What Rubble found" : "What the numbers say") +
       "</div><h1>" +
       esc(v.title) +
       "</h1><p>" +
       esc(v.body) +
       "</p></section>" +
       showChart(v, f) +
-      '<section class="notes"><div><h3>How to read it</h3><p>' +
+      '<section class="notes"><div><h3>What this means</h3><p>' +
       esc(v.issue) +
       '</p></div><div class="watch"><h3>What to check next</h3><p>' +
       esc(v.watch) +
@@ -448,19 +463,25 @@ function run() {
   }
   closeMatches();
   let found = ix.candidates(s);
-  if (current && (!found.length || s === "cash") && followUp(s)) found = [current];
+  if (
+    current &&
+    (!found.length || s === "cash" || Object.values(questions).includes(s)) &&
+    followUp(s)
+  )
+    found = [current];
   if (found.length !== 1) {
     revision++;
+    $("highlight").hidden = true;
     ans.removeAttribute("aria-busy");
     if (location.hash !== "#today") history.replaceState(null, "", "#today");
     let opts = found.length ? found : ix.suggest(s);
     const title =
-      found.length > 1 ? "Which company do you mean?" : "Enter a ticker or choose a company.";
+      found.length > 1 ? "Which company do you mean?" : "Which company are you asking about?";
     msg.innerHTML =
       '<div class="warn">' +
       title +
       " " +
-      (opts.length ? "" : "Check the spelling or try one of the examples above.") +
+      (opts.length ? "" : "Try its stock symbol or choose an example above.") +
       '<div class="choices">' +
       opts
         .slice(0, 6)
@@ -477,7 +498,7 @@ function run() {
   }
   const t = found[0];
   let mode = intent(s);
-  if (s === studies[t]?.q || s.toUpperCase() === t) mode = "story";
+  if (s === studies[t]?.q || (s.toUpperCase() === t && s !== "cash")) mode = "story";
   render(t, mode, s);
   q.blur();
 }
@@ -538,13 +559,7 @@ function directory() {
         $("examples").innerHTML = Object.entries(studies)
           .map(
             ([t, r]) =>
-              '<button data-t="' +
-              t +
-              '"><span>' +
-              t +
-              '</span> <span class="desc">' +
-              esc(r.short) +
-              "</span></button>",
+              '<button data-t="' + t + '" title="' + esc(r.q) + '">' + esc(r.name) + "</button>",
           )
           .join("");
         $("submit").disabled = false;
@@ -608,15 +623,18 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
           ? "list"
           : "ask";
   const root = panel(page);
+  const landing = page === "ask" && (!key || (key === "today" && !symbol));
+  $("highlight").hidden = !landing;
+  if (landing && !$("highlight").firstChild) $("highlight").innerHTML = featuredTest();
   const t = (symbol || "DAR").toUpperCase();
   // Do not show the last issuer under a new report URL, even for one frame.
-  if (page === "ask" && t !== current) {
+  if (page === "ask" && (key === "search" || t !== current)) {
     current = "";
     populate(question || (ix?.known(t) ? t : ""));
     for (const button of document.querySelectorAll(".examples button")) {
       button.setAttribute("aria-pressed", button.dataset.t === t);
     }
-    root.innerHTML = '<p class="loading" role="status">Opening the filing archive…</p>';
+    root.innerHTML = '<p class="loading" role="status">Opening the report…</p>';
   } else if (page !== "ask") {
     root.replaceChildren();
   }
@@ -626,20 +644,20 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
     {
       record: "Track record",
       build: "Michael Fazio · My role",
-      list: "Review list",
+      list: "Saved reports",
       ask: "Stock research by Michael Fazio",
     }[page] + " · Rubble";
   const loading = setTimeout(() => {
-    if (active()) root.innerHTML = '<p class="loading">Opening the archive…</p>';
+    if (active()) root.innerHTML = '<p class="loading">Loading…</p>';
   }, 250);
   try {
     if (page === "record") {
       const mode =
         key === "history" || symbol === "history"
           ? "history"
-          : symbol === "replays"
-            ? "replays"
-            : "paper";
+          : symbol === "paper"
+            ? "paper"
+            : "replays";
       await showRecord(root, mode, active);
       return;
     }
@@ -656,6 +674,15 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
     if (page === "list") {
       await Promise.all(saved.map(fetchPart));
       if (active()) drawList();
+      return;
+    }
+    if (key === "search") {
+      current = "";
+      populate("");
+      ans.innerHTML = "";
+      for (const b of document.querySelectorAll(".examples button"))
+        b.setAttribute("aria-pressed", "false");
+      if (focus) q.focus();
       return;
     }
     if (!ix.known(t)) {
@@ -680,7 +707,7 @@ async function route({ question = "", keepScroll = false, focus = false } = {}) 
     if (!active()) return;
     console.error(e);
     root.innerHTML =
-      '<p class="loading">This part of the archive could not load. <button class="outline" id="retry">Retry</button></p>';
+      '<p class="loading">We couldn’t load this page. <button class="outline" id="retry">Retry</button></p>';
   } finally {
     clearTimeout(loading);
     if (active()) root.removeAttribute("aria-busy");
@@ -692,7 +719,7 @@ window.addEventListener("resize", () => {
 });
 $("askTab").onclick = () => go(current ? "#today/" + current : "#today", { focus: true });
 $("listTab").onclick = () => go("#list");
-$("recordTab").onclick = () => go("#history");
+$("recordTab").onclick = () => go("#record/replays");
 $("buildTab").onclick = () => go("#build");
 $("home").onclick = () => go("#today");
 $("method").onclick = $("coverage").onclick = () => $("info").showModal();

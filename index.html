@@ -9,18 +9,18 @@
     <title>Rubble · Stock research by Michael Fazio</title>
     <meta
       name="description"
-      content="Ask what changed in a company after a selloff. Explore evidence from SEC filings, compare simulated results with the S&amp;P 500 and try Michael Fazio’s citation checker."
+      content="When a stock falls, what changed at the company? Read a company report, compare simulated results with the S&amp;P 500 and see how Michael Fazio checks AI answers."
     />
     <meta property="og:title" content="Rubble · Stock research by Michael Fazio" />
     <meta
       property="og:description"
-      content="What changed in the business? Explore a filing, check the math and compare Rubble’s simulated decisions with the S&amp;P 500."
+      content="What changed in the business? Check a company’s numbers and see how Rubble’s simulated investments compared with the S&amp;P 500."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mikefazio84-cloud.github.io/rubble-evidence-demo/" />
     <link rel="icon" href="mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="workspace.css?v=ask1" />
-    <link rel="stylesheet" href="portfolio.css" />
+    <link rel="stylesheet" href="portfolio.css?v=plain3" />
   </head>
   <body>
     <header>
@@ -33,7 +33,7 @@
           ><button id="recordTab" aria-pressed="false">Track record</button
           ><button id="buildTab" aria-pressed="false">My role</button
           ><button id="listTab" aria-pressed="false">
-            <span class="wide">Review list</span><span class="narrow">Saved</span>
+            <span class="wide">Saved reports</span><span class="narrow">Saved</span>
             <span id="count">0</span>
           </button>
         </nav>
@@ -41,11 +41,12 @@
           <svg class="icon" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" /></svg
-          >Filing archive
+          >About the data
         </button>
       </div>
     </header>
     <main class="wrap">
+      <div id="highlight" hidden></div>
       <div id="searchArea">
         <form id="ask" autocomplete="off">
           <div class="questionHead">
@@ -54,6 +55,10 @@
               >A project by Michael Fazio <span aria-hidden="true">↗</span></a
             >
           </div>
+          <p class="introLine" id="scope">
+            Rubble explains what changed in a company’s financial report. Type a name or stock
+            symbol, or choose an example.
+          </p>
           <div id="field">
             <svg class="icon" viewBox="0 0 24 24">
               <circle cx="10.5" cy="10.5" r="7.5" />
@@ -63,7 +68,7 @@
               id="q"
               rows="1"
               maxlength="190"
-              placeholder="Company name, ticker or question"
+              placeholder="Company name, symbol or question"
               spellcheck="false"
               enterkeyhint="search"
               aria-autocomplete="list"
@@ -76,18 +81,14 @@
           <div id="matches" role="listbox" aria-label="Matching companies" hidden></div>
         </form>
         <div id="examples" class="examples"></div>
-        <span id="scope" class="sr"
-          >Ask about historical sales, profits or operating cash. For another company, include its
-          ticker or name.</span
-        >
       </div>
       <div id="msg" role="status" aria-live="polite"></div>
-      <div id="answer"><p>Opening the filing archive…</p></div>
+      <div id="answer"><p>Opening the report…</p></div>
       <div id="list" hidden></div>
       <section id="recordPage" hidden></section>
       <section id="rolePage" hidden></section>
       <noscript
-        >Enable JavaScript to search the archive and try the citation checker.
+        >Enable JavaScript to search company reports and check an AI answer.
         <a href="https://github.com/mikefazio84-cloud/rubble-evidence-demo"
           >Read about the project</a
         >.</noscript
@@ -99,51 +100,58 @@
           target="_blank"
           rel="noopener noreferrer"
           >View on GitHub ↗</a
-        ><button id="method">Sources and limits</button>
+        ><button id="method">Where the numbers come from</button>
       </footer>
     </main>
     <dialog id="info">
       <div class="dlgtitle">
-        <h2>About this archive</h2>
+        <h2>What can I ask Rubble?</h2>
         <button id="close" aria-label="Close">×</button>
       </div>
       <p>
-        Ask for a company, then explore sales, profit or operating cash. You can also ask a
-        follow-up without repeating its name. Questions select a topic and a company using matching
-        rules. The answers combine calculations with written research notes.
+        Ask how a company’s sales, profit or cash changed. Try “Why did Tesla earn less?” Then ask
+        “Can it pay its bills?” Rubble remembers which company you mean.
       </p>
-      <div class="stats">
-        <div><strong>10,398</strong>symbols</div>
-        <div><strong>8,496</strong>with figures</div>
-        <div><strong>3,090</strong>with all three comparisons</div>
-      </div>
       <p>
-        Figures come from
+        This demo uses past reports. It can’t tell you why a stock fell today, predict a recovery or
+        tell you what to buy.
+      </p>
+      <h3>Where the numbers come from</h3>
+      <p>
+        Rubble uses
         <a
           href="https://github.com/mikefazio84-cloud/rubble-evidence-demo/tree/main/reports"
           target="_blank"
           rel="noopener"
-          >Rubble’s public archive</a
+          >public reports</a
         >
-        of SEC filings. The base snapshot is from August 7, 2026. Nike and NVIDIA include later
-        reports. Each answer shows its date. Several tickers can refer to one issuer. For funds,
-        preferred stock and warrants, issuer figures alone do not describe the security.
+        that companies filed with the U.S. Securities and Exchange Commission (SEC). I used a copy
+        from August 7, 2026, with later reports for Nike and NVIDIA. Check the date on each answer.
+      </p>
+      <div class="stats">
+        <div><strong>10,398</strong>stock symbols and other listings</div>
+        <div><strong>8,496</strong>with at least one financial figure</div>
+        <div><strong>3,090</strong>with comparisons for sales, profit and cash</div>
+      </div>
+      <p>
+        One company can have several stock symbols. Funds, preferred shares and warrants have their
+        own rules. A company’s results alone can’t tell you what each investment is worth.
+      </p>
+      <h3>How Rubble answers</h3>
+      <p>
+        The demo matches your question to a company and a topic. It uses the figures in the report
+        to make comparisons. The six examples also include written explanations. For two of them,
+        you can open the next report to see what happened.
       </p>
       <p>
-        The six featured cases add research from specific company documents. Two have a follow-up
-        that you can open separately. These retrospective examples illustrate how to check a
-        concern. The archived decisions under Track record are independent of these notes. A
-        research example does not imply that Rubble chose a stock.
+        Companies sometimes group sales or cash payments differently. Rubble leaves a figure blank
+        if it can’t find a match. Check the original report, especially for banks, insurers and
+        companies outside the U.S.
       </p>
       <p>
-        Other summaries use automatically extracted financial tags. A company may report sales
-        differently or provide only year-to-date cash flow. Missing figures stay blank. Check the
-        linked filing before relying on a number, especially for banks, insurers and foreign
-        issuers.
-      </p>
-      <p>
-        No live prices, trading signals, automatic monitoring or predictions. Searches run on this
-        device. The review list uses this browser’s local storage when available.
+        The examples are separate from the simulated purchases under Track record. Searching for a
+        stock doesn’t add it to a portfolio. Searches run in your browser, which also stores your
+        saved list.
       </p>
     </dialog>
     <script src="paper.js"></script>
@@ -151,6 +159,6 @@
     <script src="replay.js"></script>
     <script src="news.js"></script>
     <script src="checker.js"></script>
-    <script type="module" src="workspace.js?v=ask2"></script>
+    <script type="module" src="workspace.js?v=plain3"></script>
   </body>
 </html>

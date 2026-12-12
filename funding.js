@@ -1,96 +1,96 @@
-// Funding notes describe the same period as the primary issuer report.
+// These notes use the dates of the company reports. Borrowing capacity and cash are different.
 export const funding = {
   DAR: {
-    title: "Cash alone fell short of the bond payment. Credit was available.",
-    body: "Darling had $116 million in unrestricted cash against $500 million in notes due April 15, 2027. It also reported $1.12 billion of available revolving credit and compliance with its financial covenants.",
+    title: "Darling could borrow enough to cover the payment.",
+    body: "Darling owed $500 million by April 15, 2027. It had $116 million in cash it could use. That left a gap of $384 million. Its lenders had agreed to let it borrow up to another $1.12 billion.",
     issue:
-      "The cash gap was $384 million before future operations or borrowing. The available line exceeded that gap, but drawing it would replace one debt with another. Management had yet to choose how to pay the notes.",
+      "Darling said it was meeting its lenders’ conditions. Borrowing would let it pay the old debt by taking on a new one. The company hadn’t decided how it would pay.",
     watch:
-      "Did Darling commit to a refinancing? Check whether the credit line is still available and whether the cost of replacement debt has changed.",
+      "Did Darling arrange a new loan? How much will it cost, and can the company still borrow what it needs?",
     figures: [
-      ["Unrestricted cash", 116],
-      ["Notes due April 2027", 500],
-      ["Available credit", 1120],
+      ["Cash it could use", 116],
+      ["Debt due in April 2027", 500],
+      ["Money it could still borrow", 1120],
     ],
-    section: "Debt and working capital disclosures",
+    section: "Darling’s debt and borrowing terms",
     next: {
       date: "Aug 7, 2026",
-      title: "The refinancing decision was still open.",
-      body: "The July 4 balance sheet still classified the notes as long term. Management tied that classification to sufficient access to its revolving credit facility. The April 2027 maturity remained in place.",
+      title: "Darling still had time to decide how to pay.",
+      body: "The debt was still due in April 2027. Darling listed it as long-term debt on July 4 because it could borrow enough under an existing agreement to replace it. The report did not say it had done so.",
       url: "https://www.sec.gov/Archives/edgar/data/916540/000091654026000023/dar-20260704.htm",
-      label: "Debt classification in the next 10-Q",
+      label: "Read how Darling described the debt",
     },
   },
   AAL: {
-    title: "Nearly a third of available liquidity was undrawn credit.",
-    body: "American reported $11.28 billion in available liquidity. Cash and short-term investments made up $7.77 billion. A further $3.51 billion would have to come from credit facilities.",
+    title: "Nearly a third of American’s available money was credit it could borrow.",
+    body: "American said it could draw on $11.28 billion. It held $7.77 billion in cash and short-term investments. The other $3.51 billion was money its lenders had agreed to lend it.",
     issue:
-      "Some debt agreements include collateral requirements. A drop in collateral values can require extra assets or repayment, so the distinction between cash and borrowing capacity is important.",
+      "American pledged assets to secure some loans. If those assets lose value, lenders can ask for more assets or demand repayment.",
     watch:
-      "Check whether unrestricted balances and borrowing capacity are holding up while fuel bills and debt payments come due.",
+      "As fuel bills and loan payments come due, how much cash does the airline have left? How much can it still borrow?",
     figures: [
       ["Cash and short-term investments", 7770],
-      ["Undrawn facilities", 3510],
-      ["Restricted cash and investments", 709],
+      ["Money it could still borrow", 3510],
+      ["Money set aside for specific uses", 709],
     ],
-    section: "Liquidity and capital resources",
+    section: "American’s cash and borrowing agreements",
     detail:
-      "The company excludes the $709 million of restricted balances from the $11.28 billion available total.",
+      "American left $709 million out of the $11.28 billion total because it could only use that money for specific purposes.",
   },
   NKE: {
-    title: "Reported liquid assets exceeded the next portion of long-term debt.",
-    body: "Nike had $6.90 billion in cash and equivalents and $1.47 billion in short-term investments. The current portion of long-term debt was $2.00 billion. Nike reported no outstanding draws on its committed credit facilities.",
+    title: "Nike had enough cash for its next debt payments.",
+    body: "Nike had about $6.90 billion in cash and investments it could turn into cash almost immediately. It owed $2 billion on long-term loans within the next year. It also held $1.47 billion in other short-term investments.",
     issue:
-      "Current liabilities totaled $11.41 billion, including the debt. Payroll, suppliers and other obligations also use cash. Inventory and collections influence the amount the company can actually spend.",
+      "Those loan payments were only part of the $11.41 billion Nike owed within a year. Employees and suppliers also need to be paid. At the time of the report, Nike had not drawn on the extra money its banks had agreed to lend.",
     watch:
-      "Track operating cash and short-term investments alongside debt payments. Has Nike started borrowing under its facilities?",
+      "Is Nike bringing in enough cash to pay those bills? Has it started using the money its banks offered?",
     figures: [
-      ["Cash and equivalents", 6903],
-      ["Short-term investments", 1465],
-      ["Current portion of long-term debt", 2000],
+      ["Cash and cash equivalents", 6903],
+      ["Other short-term investments", 1465],
+      ["Long-term debt due within a year", 2000],
     ],
-    section: "Balance sheet and capital resources",
+    section: "Nike’s debts and borrowing agreements",
   },
   NVDA: {
-    title: "The balance sheet showed no short-term debt.",
-    body: "NVIDIA reported $29.09 billion in cash and equivalents plus $24.42 billion in marketable debt securities. It also held $44.22 billion in marketable stocks. Those holdings can lose value in a selloff.",
+    title: "NVIDIA reported no short-term debt. It still had bills to pay.",
+    body: "NVIDIA had $29.09 billion in cash and investments it could quickly turn into cash, plus $24.42 billion in bonds and similar investments it could sell. Together that was $53.51 billion. It owed $54.36 billion in bills and other payments within a year.",
     issue:
-      "Cash and marketable debt securities together came to $53.51 billion. Total current liabilities were $54.36 billion. Those bills come due over time, and the business also collects receivables. A simple subtraction would miss both effects.",
+      "Those bills come due at different times. Customers also pay NVIDIA throughout the year. The company held another $44.22 billion in stocks, whose value can fall.",
     watch:
-      "Check whether incoming customer payments and operating cash keep pace with commitments before assuming stock investments must be sold.",
+      "Does cash from customers arrive fast enough to meet the bills without selling investments?",
     figures: [
-      ["Cash and equivalents", 29089],
-      ["Marketable debt securities", 24423],
-      ["Marketable stocks", 44219],
+      ["Cash and cash equivalents", 29089],
+      ["Bonds and similar investments it could sell", 24423],
+      ["Stocks it could sell", 44219],
     ],
-    section: "Condensed consolidated balance sheets",
+    section: "NVIDIA’s balance sheet",
   },
   AAPL: {
-    title: "Apple held $62.4 billion in cash and current marketable securities.",
-    body: "The June balance sheet showed $39.54 billion in cash and equivalents, plus $22.86 billion in current marketable securities. Commercial paper and the current portion of term debt totaled $13.00 billion.",
+    title: "Apple had more cash than it owed on debt due within a year.",
+    body: "Apple had $39.54 billion in cash and investments it could turn into cash almost immediately. It held another $22.86 billion in investments it could sell soon. About $13 billion in debt was due within a year.",
     issue:
-      "The debt figure leaves out suppliers and other obligations. Apple reported $149.33 billion in total current liabilities. Collections, supplier terms and ongoing cash generation belong in any funding assessment.",
+      "That $13 billion covers only borrowing. Add suppliers and other bills and the amount due within a year rises to $149.33 billion. Apple also collects money from customers during the year.",
     watch:
-      "Compare the next debt repayments with operating cash and cash spent on buybacks. Check whether short-term borrowing increased.",
+      "How much cash does Apple spend buying back its own shares? Does it borrow more as its bills come due?",
     figures: [
-      ["Cash and equivalents", 39544],
-      ["Current marketable securities", 22855],
-      ["Commercial paper and current term debt", 13004],
+      ["Cash and cash equivalents", 39544],
+      ["Other investments it could sell soon", 22855],
+      ["Debt due within a year", 13004],
     ],
-    section: "Consolidated balance sheets",
+    section: "Apple’s balance sheet",
   },
   TSLA: {
-    title: "Cash and short-term investments totaled $43.52 billion.",
-    body: "Tesla reported $15.22 billion of cash and equivalents, plus $28.31 billion of short-term investments. The current portion of debt and finance leases came to $1.42 billion.",
+    title: "Tesla had more cash and short-term investments than it owed within a year.",
+    body: "Tesla had $43.52 billion in cash and short-term investments. Its bills due within a year came to $35.43 billion, including $1.42 billion in debt and lease payments.",
     issue:
-      "Tesla had $35.43 billion in total current liabilities, including those debt and lease payments. Future spending on plants and equipment can also draw on the same cash.",
+      "Tesla also spends money on factories and equipment. Those projects can use some of the money available to pay bills.",
     watch:
-      "How much operating cash remains after capital spending? Check whether liquid assets are falling as projects move forward.",
+      "How much cash does Tesla have left after paying for factories and equipment? Is that amount growing or shrinking?",
     figures: [
-      ["Cash and equivalents", 15219],
+      ["Cash and cash equivalents", 15219],
       ["Short-term investments", 28305],
-      ["Current debt and finance leases", 1418],
+      ["Debt and finance leases due within a year", 1418],
     ],
-    section: "Consolidated balance sheets",
+    section: "Tesla’s balance sheet",
   },
 };

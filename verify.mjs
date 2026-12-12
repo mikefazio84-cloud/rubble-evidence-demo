@@ -109,11 +109,26 @@ const losses = [
   "USD",
   { profit: [-10000, -50000], cash: [-60000, -30000] },
 ];
-assert.equal(analyze("TEST", losses, "profit").title, "The net loss narrowed by $40K.");
+assert.equal(analyze("TEST", losses, "profit").title, "The net loss narrowed by $40,000.");
 assert.equal(
   analyze("TEST", losses, "cash").title,
   "The net loss narrowed while operations used more cash.",
 );
 const cashOnly = [...losses.slice(0, 5), { cash: losses[5].cash }];
-assert.equal(analyze("TEST", cashOnly, "cash").title, "Operations used $30K more cash.");
+assert.equal(analyze("TEST", cashOnly, "cash").title, "Operations used $30,000 more cash.");
 console.log("Net losses and operating cash outflows verified.");
+
+for (const [topic, text] of Object.entries(questions)) {
+  assert.equal(followUp(text), true, text);
+  assert.equal(intent(text), topic, text);
+}
+const replay = readFileSync(new URL("replay.js", import.meta.url), "utf8");
+const extract = (name) => JSON.parse(replay.split("const " + name + " = ")[1].split(";")[0]);
+const featured = extract("featuredReplay");
+const comparison = extract("replayComparison");
+const end = featured.closes.at(-1);
+assert.equal(featured.method, "R20");
+assert.deepEqual(end, ["2026-12-04", 1.36, -4.7]);
+assert.equal(+(end[1] - end[2]).toFixed(2), comparison.high);
+assert.equal(featured.purchases, 19);
+console.log("Follow-up questions and the featured R20 comparison verified.");
